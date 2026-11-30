@@ -4,12 +4,8 @@ import { initiateGoogleLogin, createSheet, appendData } from '../api/googleSheet
 import { useAuth } from '../hooks/useAuth';
 import { useConcept2Sync, type SyncRange } from '../hooks/useConcept2Sync';
 import { supabase } from '../services/supabase';
-import {
-    getC2SyncJob,
-    getLatestC2SyncJob,
-    startC2SyncJob,
-    type C2SyncJob,
-} from '../services/c2SyncJobService';
+import type { C2SyncJob } from '../services/c2SyncJobService';
+import { useConcept2SyncStatus } from '../hooks/useConcept2SyncStatus';
 import { FileSpreadsheet, Check, Loader2, RefreshCw, AlertCircle, Microscope, ShieldCheck } from 'lucide-react';
 import { calculateZoneDistribution } from '../utils/zones';
 import DatePicker from 'react-datepicker';
@@ -51,17 +47,6 @@ const getLastErrorMessage = (metadata: C2SyncJobMetadata) => {
     return null;
 };
 
-const getJobProgress = (job: C2SyncJob | null, fallbackProgress: number) => {
-    if (!job) return fallbackProgress;
-    if (job.status === 'succeeded') return 100;
-    if (job.status === 'failed' || job.status === 'canceled') return 100;
-    if (job.status === 'queued') return 8;
-
-    const counters = getJobMetadata(job).counters;
-    const pagesProcessed = counters?.pages_processed ?? 0;
-    return Math.max(15, Math.min(95, 15 + pagesProcessed * 12));
-};
-
 const formatJobStatus = (job: C2SyncJob | null, fallbackStatus: string) => {
     if (!job) return fallbackStatus;
 
@@ -99,9 +84,11 @@ export const Sync: React.FC = () => {
     });
     const [startDate, setStartDate] = useState<Date | null>(new Date(Date.now() - 30 * 24 * 60 * 60 * 1000));
     const [endDate, setEndDate] = useState<Date | null>(new Date());
-    const [syncJob, setSyncJob] = useState<C2SyncJob | null>(null);
-    const [startingSyncJob, setStartingSyncJob] = useState(false);
-    const [loadingLatestJob, setLoadingLatestJob] = useState(false);
+    const {
+        job: syncJob, connected, checking: checkingSyncJob, starting: startingSyncJob,
+        inProgress: jobInProgress, stalled, status: backgroundStatus,
+        error: backgroundError, startSync: startBackgroundSync,
+    } = useConcept2SyncStatus();
     const [runningBrowserFallback, setRunningBrowserFallback] = useState(false);
 
     // Local state for non-sync actions (Google, Maintenance)
@@ -111,20 +98,24 @@ export const Sync: React.FC = () => {
     const { tokensReady } = useAuth();
 
     // CHECK CONNECTION STATUS
-    const [isConnected, setIsConnected] = useState(!!localStorage.getItem('concept2_token'));
+    const [browserConnected, setBrowserConnected] = useState(!!localStorage.getItem('concept2_token'));
+    const isConnected = connected ?? browserConnected;
 
     // Derived state
     // If syncing, use hook state. Otherwise use local state.
     // We update local state when sync finishes to persist the success message.
     const status = syncing ? syncStatus : localStatus;
     const progress = syncing ? syncProgress : localProgress;
-    const error = syncing ? syncError : localError;
-    const jobInProgress = syncJob?.status === 'queued' || syncJob?.status === 'running';
-    const syncBusy = syncing || startingSyncJob || runningBrowserFallback || jobInProgress;
+    const syncBusy = syncing || checkingSyncJob || runningBrowserFallback || jobInProgress;
     const jobMetadata = getJobMetadata(syncJob);
     const jobCounters = jobMetadata.counters;
-    const displayedStatus = formatJobStatus(syncJob, status);
-    const displayedProgress = getJobProgress(syncJob, progress);
+    const jobError = syncJob?.status === 'failed' ? syncJob.error_message || getLastErrorMessage(jobMetadata) : null;
+    const needsReconnect = isConnected && !!jobError && /token (refresh failed with HTTP 40[013]|is missing)|HTTP 40[13]|integration is not connected/i.test(jobError);
+    const error = syncing ? syncError : localError || backgroundError || jobError;
+    const displayedStatus = syncing ? status
+        : startingSyncJob || stalled || backgroundError ? backgroundStatus
+        : formatJobStatus(syncJob, status);
+    const displayedProgress = syncing ? progress : syncJob?.status === 'succeeded' ? 100 : 0;
 
     useEffect(() => {
         if (!syncing && syncStatus) {
@@ -139,62 +130,7 @@ export const Sync: React.FC = () => {
     }, [syncing, syncError]);
 
     useEffect(() => {
-        if (!isConnected) return;
-
-        const loadLatestJob = async () => {
-            setLoadingLatestJob(true);
-            try {
-                const latestJob = await getLatestC2SyncJob();
-                if (latestJob) {
-                    setSyncJob(latestJob);
-                    if (latestJob.status === 'queued' || latestJob.status === 'running') {
-                        setLocalStatus(`Resumed tracking sync job ${latestJob.id}.`);
-                    } else {
-                        setLocalStatus(`Last sync job ${latestJob.status}.`);
-                    }
-                }
-            } catch (err: unknown) {
-                const message = err instanceof Error ? err.message : 'Unable to load the latest sync job.';
-                setLocalError(message);
-            } finally {
-                setLoadingLatestJob(false);
-            }
-        };
-
-        void loadLatestJob();
-    }, [isConnected]);
-
-    useEffect(() => {
-        if (!syncJob?.id || !jobInProgress) return;
-
-        const pollJob = async () => {
-            try {
-                const nextJob = await getC2SyncJob(syncJob.id);
-                setSyncJob(nextJob);
-
-                if (nextJob.status === 'succeeded') {
-                    setLocalStatus(`Sync job ${nextJob.id} completed.`);
-                    toast.success('Concept2 sync job completed.');
-                }
-
-                if (nextJob.status === 'failed') {
-                    const metadataError = getLastErrorMessage(getJobMetadata(nextJob));
-                    setLocalError(nextJob.error_message || metadataError || `Sync job ${nextJob.id} failed.`);
-                }
-            } catch (err: unknown) {
-                const message = err instanceof Error ? err.message : 'Unable to refresh sync job.';
-                setLocalError(`Unable to refresh sync job ${syncJob.id}: ${message}`);
-            }
-        };
-
-        const intervalId = window.setInterval(pollJob, 5000);
-        void pollJob();
-
-        return () => window.clearInterval(intervalId);
-    }, [jobInProgress, syncJob?.id]);
-
-    useEffect(() => {
-        const checkConnection = () => setIsConnected(!!localStorage.getItem('concept2_token'));
+        const checkConnection = () => setBrowserConnected(!!localStorage.getItem('concept2_token'));
         checkConnection();
 
         window.addEventListener('concept2-token-updated', checkConnection);
@@ -270,34 +206,15 @@ export const Sync: React.FC = () => {
     };
 
     const handleSyncToDatabase = async () => {
-        // Reset local error/status before starting
         setLocalError(null);
-        setSyncJob(null);
-        setStartingSyncJob(true);
-        setLocalStatus('Starting Concept2 sync job...');
-
+        setLocalStatus('');
         const syncRequest = getSyncRequest();
-
-        try {
-            const data = await startC2SyncJob({
-                requestedFrom: syncRequest.requestedFrom,
-                requestedTo: syncRequest.requestedTo,
-                mode: 'workout_processing',
-                metadata: syncRequest.metadata,
-            });
-
-            const nextJob = await getC2SyncJob(data.job_id);
-            setSyncJob(nextJob);
-            setLocalStatus(`Sync job ${data.job_id} started. You can leave this page and come back later.`);
-            toast.success('Concept2 sync job started.');
-        } catch (err: unknown) {
-            const message = err instanceof Error ? err.message : 'Failed to start Concept2 sync job.';
-            console.error('Failed to start Concept2 sync job.', err);
-            setLocalError(`${message} Use the debug fallback only if you need the old browser-bound sync path.`);
-            setLocalStatus('Background sync did not start.');
-        } finally {
-            setStartingSyncJob(false);
-        }
+        await startBackgroundSync({
+            requestedFrom: syncRequest.requestedFrom,
+            requestedTo: syncRequest.requestedTo,
+            mode: 'workout_processing',
+            metadata: syncRequest.metadata,
+        });
     };
 
     const handleBrowserFallbackSync = async () => {
@@ -332,19 +249,19 @@ export const Sync: React.FC = () => {
             </div>
 
             {/* Database Sync Card */}
-            <div className="bg-neutral-900/50 rounded-2xl border border-neutral-800 p-8 space-y-6">
+            <div className="bg-neutral-900/50 rounded-2xl border border-neutral-800 p-4 sm:p-8 space-y-6">
                 <div className="flex items-start gap-4">
                     <div className={`p-3 rounded-xl transition-colors ${isConnected ? 'bg-emerald-500/10 text-emerald-500' : 'bg-red-500/10 text-red-500'}`}>
                         {isConnected ? <RefreshCw size={24} /> : <AlertCircle size={24} />}
                     </div>
                     <div>
-                        <h2 className="text-xl font-semibold text-white flex items-center gap-3">
-                            Archive to Logbook Companion
+                        <h2 className="text-xl font-semibold text-white flex flex-wrap items-center gap-2">
+                            Concept2 workout sync
                             {!isConnected && <span className="text-xs bg-red-500/20 text-red-500 px-2 py-1 rounded-full border border-red-500/30">Disconnected</span>}
                             {isConnected && <span className="text-xs bg-emerald-500/20 text-emerald-500 px-2 py-1 rounded-full border border-emerald-500/30">Connected</span>}
                         </h2>
                         <p className="text-neutral-400 mt-1 max-w-lg">
-                            Start a durable Concept2 sync job. You can leave this page and return later to see the latest job status.
+                            Import workouts from your Concept2 Logbook. Sync continues when you leave this page.
                         </p>
                     </div>
                 </div>
@@ -365,19 +282,27 @@ export const Sync: React.FC = () => {
                 {error && (
                     <div className="p-4 bg-red-500/10 border border-red-500/20 rounded-xl flex items-start gap-3 text-red-200 text-sm">
                         <AlertCircle size={18} className="shrink-0 mt-0.5" />
-                        <p>{error}</p>
+                        <div>
+                            <p>{error}</p>
+                            {needsReconnect && (
+                                <button type="button" onClick={handleC2Connect} className="min-h-11 font-medium underline">
+                                    Reconnect Concept2
+                                </button>
+                            )}
+                        </div>
                     </div>
                 )}
 
                 <div className="bg-black/40 rounded-xl p-6 border border-neutral-800/50">
                     <div className="flex items-center justify-between mb-2">
                         <span className="text-neutral-300 font-medium">Status</span>
-                        <span className="text-emerald-400 font-mono text-sm">{loadingLatestJob ? 'Loading latest job...' : displayedStatus}</span>
+                        <span className="text-emerald-400 font-mono text-sm">{checkingSyncJob && !syncJob && !startingSyncJob ? 'Checking Concept2 sync…' : displayedStatus}</span>
                     </div>
 
                     {/* Progress Bar */}
                     <progress
-                        value={Math.max(0, Math.min(100, displayedProgress))}
+                        aria-label="Concept2 sync progress"
+                        value={jobInProgress ? undefined : Math.max(0, Math.min(100, displayedProgress))}
                         max={100}
                         className="w-full h-2 rounded-full overflow-hidden [&::-webkit-progress-bar]:bg-neutral-800 [&::-webkit-progress-value]:bg-emerald-500 [&::-moz-progress-bar]:bg-emerald-500"
                     />
@@ -388,7 +313,6 @@ export const Sync: React.FC = () => {
                             {jobCounters?.workouts_skipped_existing != null && <span>{jobCounters.workouts_skipped_existing} existing workouts skipped</span>}
                             {jobCounters?.workouts_skipped_filtered != null && <span>{jobCounters.workouts_skipped_filtered} workouts filtered out</span>}
                             {jobMetadata.next_page && <span>Next queued page: {jobMetadata.next_page}</span>}
-                            {syncJob.error_message && <span className="text-red-300">{syncJob.error_message}</span>}
                         </div>
                     )}
                 </div>
@@ -407,7 +331,7 @@ export const Sync: React.FC = () => {
                     <div className="flex flex-col gap-4 mb-4">
                         <label className="text-sm font-medium text-neutral-400">Sync Range</label>
                         <div className="flex items-center gap-2 flex-wrap">
-                            <div className="bg-neutral-900 rounded-lg p-1 border border-neutral-800 flex">
+                            <div className="bg-neutral-900 rounded-lg p-1 border border-neutral-800 flex flex-wrap">
                                 {(['30days', 'season', 'all', 'custom'] as const).map(r => (
                                     <button
                                         key={r}
@@ -483,7 +407,7 @@ export const Sync: React.FC = () => {
                         {syncBusy ? (
                             <>
                                 <Loader2 className="animate-spin" />
-                                {startingSyncJob ? 'Starting job...' : `Syncing... ${Math.round(displayedProgress)}%`}
+                                {startingSyncJob ? 'Starting sync…' : syncing ? `Syncing… ${Math.round(displayedProgress)}%` : 'Syncing in background…'}
                             </>
                         ) : !isConnected ? (
                             'Logbook Disconnected - Reconnect Required'
@@ -501,7 +425,7 @@ export const Sync: React.FC = () => {
                         <button
                             type="button"
                             onClick={handleBrowserFallbackSync}
-                            disabled={syncBusy || !isConnected}
+                            disabled={syncBusy || !browserConnected}
                             className="w-full py-2 bg-neutral-900 hover:bg-neutral-800 disabled:bg-neutral-900 disabled:text-neutral-600 disabled:cursor-not-allowed text-neutral-400 text-xs font-medium rounded-lg transition-all border border-neutral-800"
                         >
                             Debug: run legacy browser sync in this tab

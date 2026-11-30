@@ -55,8 +55,25 @@ interface StartC2SyncResponse {
     created_at: string
 }
 
-export async function startC2SyncJob(options: StartC2SyncJobOptions = {}) {
+export async function hasC2SyncConnection(userId: string) {
+    const { data, error } = await supabase
+        .from('user_integrations')
+        .select('user_id')
+        .eq('user_id', userId)
+        .not('concept2_token', 'is', null)
+        .maybeSingle()
+
+    if (error) throw error
+    return data !== null
+}
+
+export async function startC2SyncJob(userId: string, options: StartC2SyncJobOptions = {}) {
+    const { data: { session }, error: sessionError } = await supabase.auth.getSession()
+    if (sessionError) throw sessionError
+    if (session?.user.id !== userId) throw new Error('Your session changed. Sign in to sync Concept2.')
+
     const { data, error } = await supabase.functions.invoke<StartC2SyncResponse>('start-c2-sync', {
+        headers: { Authorization: `Bearer ${session.access_token}` },
         body: {
             requested_from: options.requestedFrom ?? null,
             requested_to: options.requestedTo ?? null,
@@ -90,11 +107,16 @@ export async function getC2SyncJob(jobId: string) {
     return data as C2SyncJob
 }
 
-export async function getLatestC2SyncJob() {
-    const { data, error } = await supabase
+export async function getLatestC2SyncJob(userId: string, { automaticOnly = false } = {}) {
+    let query = supabase
         .from('c2_sync_jobs')
         .select('*')
+        .eq('user_id', userId)
         .eq('source', 'concept2')
+
+    if (automaticOnly) query = query.contains('metadata', { automatic: true })
+
+    const { data, error } = await query
         .order('created_at', { ascending: false })
         .limit(1)
         .maybeSingle()

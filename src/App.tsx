@@ -153,7 +153,6 @@ const AppContent: React.FC = () => {
 
     return (
         <>
-            <AutoSync />
             <Toaster position="top-center" richColors theme={resolvedTheme} toastOptions={{ style: { marginTop: '0.5rem' } }} />
             <BrowserRouter>
               <CoachingProvider>
@@ -499,7 +498,7 @@ function App() {
         <AuthProvider>
             <ThemeProvider>
                 <NotificationProvider>
-                    <AppContent />
+                    <AutoSync><AppContent /></AutoSync>
                 </NotificationProvider>
             </ThemeProvider>
         </AuthProvider >

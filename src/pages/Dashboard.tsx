@@ -10,6 +10,8 @@ import { TrainingStreakWidget } from '../components/analytics/TrainingStreakWidg
 import { WeeklyVolumeSparkline } from '../components/analytics/WeeklyVolumeSparkline';
 import { splitToWatts } from '../utils/zones';
 import { useDashboardData } from '../hooks/useDashboardData';
+import { useConcept2SyncStatus } from '../hooks/useConcept2SyncStatus';
+import { GUEST_PROFILE } from '../data/demoData';
 import { SectionError } from '../components/SectionError';
 import { OnboardingWizard } from '../components/OnboardingWizard';
 import { useTrainingBlockMatchingContext } from '../hooks/useTrainingBlockMatchingContext';
@@ -54,11 +56,11 @@ const DashboardSkeleton: React.FC = () => (
 
 export const Dashboard: React.FC = () => {
     const { user, profile: userProfile, logout, isGuest } = useAuth();
+    const { connected } = useConcept2SyncStatus();
     const {
         statsHistory,
         recentWorkouts,
         userGoals,
-        c2Profile,
         totalMeters,
         loading,
         workoutsLoading,
@@ -75,8 +77,7 @@ export const Dashboard: React.FC = () => {
 
     // Derived state for C2 connection splash
     // Only show if NOT connected AND NO local data (meters = 0) AND not loading AND NOT Guest
-    const c2Connected = !!localStorage.getItem('concept2_token');
-    const showConnectSplash = !loading && !c2Connected && totalMeters === 0 && recentWorkouts.length === 0 && !isGuest && !showOnboarding;
+    const showConnectSplash = !loading && connected === false && totalMeters === 0 && recentWorkouts.length === 0 && !isGuest && !showOnboarding;
 
     // Pagination Wrapper
     const [page, setPage] = useState(0);
@@ -262,7 +263,7 @@ export const Dashboard: React.FC = () => {
             <div className="max-w-6xl mx-auto">
                 <main className="space-y-8 mt-6">
                     {/* Disconnected Alert (Partial State) */}
-                    {!c2Connected && !showConnectSplash && !isGuest && (
+                    {connected === false && !isGuest && (
                         <div className="bg-red-900/10 border border-red-900/30 rounded-2xl p-4 flex items-center justify-between gap-4">
                             <div className="flex items-center gap-3 text-red-200">
                                 <AlertCircle size={24} className="text-red-500 shrink-0" />
@@ -300,11 +301,9 @@ export const Dashboard: React.FC = () => {
                             <div className="text-neutral-400 text-sm mb-1">Hello,</div>
                             <div className="text-3xl font-bold text-white">{userProfile?.display_name || user?.email?.split('@')[0]}</div>
                             <div className="text-sm text-neutral-500 mt-1">
-                                C2: {c2Profile?.username ? (
-                                    <span className="font-bold italic">{c2Profile.username}</span>
-                                ) : (
-                                    'Not Connected'
-                                )}
+                                {isGuest ? `Concept2: ${GUEST_PROFILE.display_name}`
+                                    : connected === true ? 'Concept2 connected'
+                                    : connected === false ? 'Concept2 disconnected' : null}
                             </div>
                         </div>
 

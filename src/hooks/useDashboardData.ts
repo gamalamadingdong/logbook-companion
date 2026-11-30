@@ -1,9 +1,9 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { supabase, getUserGoals, type UserGoal } from '../services/supabase';
 import { useAuth } from './useAuth';
 import { workoutService } from '../services/workoutService';
-import { getProfile } from '../api/concept2';
-import { DEMO_WORKOUTS, GUEST_PROFILE } from '../data/demoData';
+import { useConcept2SyncStatus } from './useConcept2SyncStatus';
+import { DEMO_WORKOUTS } from '../data/demoData';
 
 /** Per-section error tracking */
 export interface DashboardErrors {
@@ -11,31 +11,54 @@ export interface DashboardErrors {
     goals: string | null;
     history: string | null;
     workouts: string | null;
-    profile: string | null;
 }
 
-const NO_ERRORS: DashboardErrors = { meters: null, goals: null, history: null, workouts: null, profile: null };
+const NO_ERRORS: DashboardErrors = { meters: null, goals: null, history: null, workouts: null };
 
 export const useDashboardData = () => {
-    const { user, isGuest, tokensReady } = useAuth();
+    const { user, isGuest } = useAuth();
+    const { workoutRevision } = useConcept2SyncStatus();
+    const selectedPage = useRef(0);
+    const dashboardRequest = useRef(0);
+    const workoutsRequest = useRef(0);
 
     // State
     const [statsHistory, setStatsHistory] = useState<any[]>([]);
     const [recentWorkouts, setRecentWorkouts] = useState<any[]>([]);
     const [userGoals, setUserGoals] = useState<UserGoal[]>([]);
-    const [c2Profile, setC2Profile] = useState<any>(null);
     const [totalMeters, setTotalMeters] = useState(0);
     const [loading, setLoading] = useState(true);
     const [workoutsLoading, setWorkoutsLoading] = useState(false);
     const [errors, setErrors] = useState<DashboardErrors>(NO_ERRORS);
 
-    const loadData = useCallback(async () => {
-        setLoading(true);
-        setErrors(NO_ERRORS);
+    const fetchRecentWorkoutsReal = useCallback(async (page: number) => {
+        const request = ++workoutsRequest.current;
+        setWorkoutsLoading(true);
+        setErrors(prev => ({ ...prev, workouts: null }));
+        try {
+            const data = await workoutService.getRecentWorkouts(10, page);
+            if (request === workoutsRequest.current) setRecentWorkouts(data);
+        } catch (err) {
+            if (request !== workoutsRequest.current) return;
+            console.error('Failed to load recent workouts', err);
+            setErrors(prev => ({ ...prev, workouts: 'Unable to load recent workouts.' }));
+        } finally {
+            if (request === workoutsRequest.current) setWorkoutsLoading(false);
+        }
+    }, []);
+
+    const loadData = useCallback(async (background = false) => {
+        const request = ++dashboardRequest.current;
+        const isCurrent = () => request === dashboardRequest.current;
+        if (!background) {
+            setLoading(true);
+            setErrors(NO_ERRORS);
+        }
 
         if (isGuest) {
             // --- GUEST MODE ---
             await new Promise(r => setTimeout(r, 600)); // Network simulation
+            if (!isCurrent()) return;
 
             // 1. History (All Demo Workouts)
             setStatsHistory(DEMO_WORKOUTS.map(w => ({
@@ -68,8 +91,7 @@ export const useDashboardData = () => {
                 { id: 'g2', user_id: 'guest', type: 'target_2k_watts', target_value: 250, start_date: '', deadline: '', is_active: true }
             ]);
 
-            // 4. Profile & Meters
-            setC2Profile({ username: GUEST_PROFILE.display_name, weight: 85 });
+            // 4. Lifetime meters
             const total = DEMO_WORKOUTS.reduce((sum, w) => sum + w.distance_meters, 0);
             setTotalMeters(total);
 
@@ -86,6 +108,8 @@ export const useDashboardData = () => {
         // Each section fetches independently so one failure doesn't block others
         const sectionErrors: DashboardErrors = { ...NO_ERRORS };
 
+        const workouts = fetchRecentWorkoutsReal(selectedPage.current);
+
         // 1. Total meters
         try {
             const { data, error: metersErr } = await supabase
@@ -95,7 +119,7 @@ export const useDashboardData = () => {
 
             if (metersErr) {
                 sectionErrors.meters = 'Unable to load lifetime meters.';
-            } else if (data) {
+            } else if (data && isCurrent()) {
                 setTotalMeters(data.reduce((sum, log) => sum + (log.distance_meters || 0), 0));
             }
         } catch {
@@ -105,7 +129,7 @@ export const useDashboardData = () => {
         // 2. Goals
         try {
             const goals = await getUserGoals(user.id);
-            if (goals) setUserGoals(goals);
+            if (goals && isCurrent()) setUserGoals(goals);
         } catch {
             sectionErrors.goals = 'Unable to load goals.';
         }
@@ -120,41 +144,31 @@ export const useDashboardData = () => {
 
             if (histErr) {
                 sectionErrors.history = 'Unable to load weekly stats.';
-            } else if (data) {
+            } else if (data && isCurrent()) {
                 setStatsHistory(data);
             }
         } catch {
             sectionErrors.history = 'Unable to load weekly stats.';
         }
 
-        // 4. Recent workouts
-        try {
-            await fetchRecentWorkoutsReal(0);
-        } catch {
-            sectionErrors.workouts = 'Unable to load recent workouts.';
+        await workouts;
+        if (isCurrent()) {
+            setErrors(prev => ({ ...sectionErrors, workouts: prev.workouts }));
+            setLoading(false);
         }
+    }, [user, isGuest, fetchRecentWorkoutsReal]);
 
-        // 5. C2 Profile (non-critical)
-        if (tokensReady && localStorage.getItem('concept2_token')) {
-            try {
-                const profile = await getProfile();
-                setC2Profile(profile);
-            } catch {
-                sectionErrors.profile = 'Unable to load Concept2 profile.';
-            }
-        }
-
-        setErrors(sectionErrors);
-        setLoading(false);
-    }, [user, isGuest, tokensReady]);
-
-    // Initial Load
     useEffect(() => {
-        loadData();
-    }, [loadData]);
+        void loadData(workoutRevision > 0);
+        return () => {
+            dashboardRequest.current += 1;
+            workoutsRequest.current += 1;
+        };
+    }, [loadData, workoutRevision]);
 
     // Pagination Helper
     const fetchRecentWorkouts = async (page: number) => {
+        selectedPage.current = page;
         if (isGuest) {
             setWorkoutsLoading(true);
             await new Promise(r => setTimeout(r, 400));
@@ -182,20 +196,6 @@ export const useDashboardData = () => {
         }
     };
 
-    const fetchRecentWorkoutsReal = async (page: number) => {
-        setWorkoutsLoading(true);
-        setErrors(prev => ({ ...prev, workouts: null }));
-        try {
-            const data = await workoutService.getRecentWorkouts(10, page);
-            setRecentWorkouts(data);
-        } catch (err) {
-            console.error('Failed to load recent workouts', err);
-            setErrors(prev => ({ ...prev, workouts: 'Unable to load recent workouts.' }));
-        } finally {
-            setWorkoutsLoading(false);
-        }
-    }
-
     /** Whether any section has an error */
     const hasErrors = Object.values(errors).some(Boolean);
 
@@ -203,13 +203,12 @@ export const useDashboardData = () => {
         statsHistory,
         recentWorkouts,
         userGoals,
-        c2Profile,
         totalMeters,
         loading,
         workoutsLoading,
         errors,
         hasErrors,
-        retry: loadData,
+        retry: () => loadData(),
         fetchRecentWorkouts
     };
 };
