@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
-import { Blocks, LogOut, Menu, X, Waves, Home, TrendingUp, Database, Link as LinkIcon, Settings, MessageSquare, BookOpen, Users, Library, Search } from 'lucide-react';
+import { Blocks, LogOut, Menu, X, Waves, Home, TrendingUp, Database, Link as LinkIcon, Settings, MessageSquare, BookOpen, Users, Library, Search, RefreshCw } from 'lucide-react';
+import { useConcept2SyncStatus } from '../hooks/useConcept2SyncStatus';
 import { NotificationBell } from './NotificationBell';
 import { FeedbackModal } from './FeedbackModal';
 import { ReconnectPrompt } from './ReconnectPrompt';
@@ -16,6 +17,7 @@ interface LayoutProps {
 export const Layout: React.FC<LayoutProps> = ({ children }) => {
     const { logout, profile, user, isAdmin } = useAuth();
     const location = useLocation();
+    const { status: syncStatus, inProgress: syncingConcept2, error: syncError } = useConcept2SyncStatus();
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
     const [feedbackOpen, setFeedbackOpen] = useState(false);
     const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
@@ -267,6 +269,23 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
 
             {/* Main Content Area */}
             <main id="main-content" className="flex-1 md:ml-64 min-h-screen">
+                <div role="status">
+                    {syncStatus && (
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-neutral-800 bg-neutral-900 px-4 py-2 text-sm text-neutral-200 md:px-6">
+                            <span className="flex min-w-0 items-center gap-2">
+                                {syncingConcept2 && !syncError && (
+                                    <RefreshCw size={14} aria-hidden="true" className="shrink-0 text-emerald-400 motion-safe:animate-spin" />
+                                )}
+                                {syncStatus}
+                            </span>
+                            {location.pathname !== '/sync' && (
+                                <Link to="/sync" className="inline-flex min-h-11 items-center text-emerald-400 underline md:min-h-0">
+                                    Sync details
+                                </Link>
+                            )}
+                        </div>
+                    )}
+                </div>
                 {children}
             </main>
 

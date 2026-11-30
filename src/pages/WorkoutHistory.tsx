@@ -6,6 +6,7 @@ import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContai
 import { workoutService } from '../services/workoutService';
 import { supabase } from '../services/supabase';
 import { useAuth } from '../hooks/useAuth';
+import { useConcept2SyncStatus } from '../hooks/useConcept2SyncStatus';
 import { ZONES, formatSplit, splitToWatts, wattsToSplit } from '../utils/zones';
 import type { WorkoutStructure } from '../types/workoutStructure.types';
 import { toast } from 'sonner';
@@ -559,6 +560,7 @@ export const WorkoutHistory: React.FC = () => {
     const [linking, setLinking] = useState(false);
 
     const workoutName = decodeURIComponent(name || '');
+    const { workoutRevision } = useConcept2SyncStatus();
 
     const LoadingSkeleton = () => (
         <div className="min-h-screen bg-neutral-950 p-6 md:p-12 font-sans text-white pb-24" aria-busy="true" role="status">
@@ -576,6 +578,7 @@ export const WorkoutHistory: React.FC = () => {
 
     useEffect(() => {
         if (!workoutName) return;
+        let canceled = false;
 
         const loadData = async () => {
             try {
@@ -613,20 +616,23 @@ export const WorkoutHistory: React.FC = () => {
                     })()
                 ]);
 
+                if (canceled) return;
                 setHistory(historyData);
                 if (profileData) setBaselineWatts(profileData);
                 setLoadError(false);
 
             } catch (err) {
+                if (canceled) return;
                 console.error("Failed to load history or baseline", err);
                 setLoadError(true);
             } finally {
-                setLoading(false);
+                if (!canceled) setLoading(false);
             }
         };
 
-        loadData();
-    }, [retryCount, workoutName, user?.id]);
+        void loadData();
+        return () => { canceled = true; };
+    }, [retryCount, workoutName, user?.id, workoutRevision]);
 
     if (loading) return <LoadingSkeleton />;
 

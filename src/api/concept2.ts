@@ -52,30 +52,52 @@ async function persistConcept2Tokens(userId: string, token: string, refreshToken
     }
 }
 
-// Helper: Clear local tokens AND database tokens
-async function clearAllTokens() {
-    // Clear localStorage
+async function recoverOrClearTokens(rejectedRefreshToken: string) {
+    const rejectedAccessToken = localStorage.getItem('concept2_token');
+    const { data: { user }, error: authError } = await supabase.auth.getUser();
+    if (authError) throw authError;
+    if (user) {
+        const readConnection = async () => {
+            const { data: current, error: readError } = await supabase.from('user_integrations')
+                .select('concept2_token, concept2_refresh_token, concept2_expires_at')
+                .eq('user_id', user.id)
+                .maybeSingle();
+            if (readError) throw readError;
+            return current;
+        };
+        const matchesRejected = (connection: Awaited<ReturnType<typeof readConnection>>) =>
+            connection?.concept2_refresh_token === rejectedRefreshToken && connection.concept2_token === rejectedAccessToken;
+
+        let current = await readConnection();
+        // Guard the update against a concurrent worker refresh using a non-secret field.
+        if (matchesRejected(current) && current?.concept2_expires_at) {
+            const { data: cleared, error } = await supabase.from('user_integrations').update({
+                concept2_token: null,
+                concept2_refresh_token: null,
+                concept2_expires_at: null,
+            }).eq('user_id', user.id).eq('concept2_expires_at', current.concept2_expires_at).select('user_id').maybeSingle();
+            if (error) throw error;
+            current = cleared ? null : await readConnection();
+        }
+
+        if (current?.concept2_token && !matchesRejected(current)) {
+            localStorage.setItem('concept2_token', current.concept2_token);
+            if (current.concept2_refresh_token) localStorage.setItem('concept2_refresh_token', current.concept2_refresh_token);
+            else localStorage.removeItem('concept2_refresh_token');
+            if (current.concept2_expires_at) localStorage.setItem('concept2_expires_at', current.concept2_expires_at);
+            else localStorage.removeItem('concept2_expires_at');
+            window.dispatchEvent(new CustomEvent('concept2-token-updated'));
+            return current.concept2_token;
+        }
+    }
+
     localStorage.removeItem('concept2_token');
     localStorage.removeItem('concept2_refresh_token');
     localStorage.removeItem('concept2_expires_at');
     window.dispatchEvent(new CustomEvent('concept2-token-updated'));
 
-    // Clear database tokens so they don't get restored on next login
-    try {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (user) {
-            await supabase.from('user_integrations').update({
-                concept2_token: null,
-                concept2_refresh_token: null,
-                concept2_expires_at: null
-            }).eq('user_id', user.id);
-        }
-    } catch (err) {
-        console.error('Failed to clear C2 tokens from database:', err);
-    }
-
-    // Dispatch reconnect-required event for UI to handle
     window.dispatchEvent(new CustomEvent('concept2-reconnect-required'));
+    return null;
 }
 
 // Helper: Refresh the access token using the refresh token
@@ -138,7 +160,6 @@ async function refreshAccessToken(refreshToken: string): Promise<string> {
                     const expiresAt = new Date(Date.now() + (response.data.expires_in * 1000)).toISOString();
                     localStorage.setItem('concept2_expires_at', expiresAt);
                 }
-                window.dispatchEvent(new CustomEvent('concept2-token-updated'));
 
                 // Persist to DB with explicit error reporting (prevents silent token drift)
                 const { data: { user } } = await supabase.auth.getUser();
@@ -155,6 +176,7 @@ async function refreshAccessToken(refreshToken: string): Promise<string> {
                     console.warn('Concept2 refresh succeeded but no authenticated Supabase user was available to persist tokens.');
                 }
 
+                window.dispatchEvent(new CustomEvent('concept2-token-updated'));
                 return newToken;
             } catch (error: unknown) {
                 const axiosErr = error as { response?: { status?: number; data?: { error?: string; message?: string } } };
@@ -174,8 +196,8 @@ async function refreshAccessToken(refreshToken: string): Promise<string> {
                         || errorStr.includes('token has been revoked');
 
                     if (isFatalRefresh) {
-                        console.error("Fatal: Refresh token revoked/expired. Clearing C2 tokens. Reason:", errorCode);
-                        await clearAllTokens();
+                        const recoveredToken = await recoverOrClearTokens(refreshToken);
+                        if (recoveredToken) return recoveredToken;
                         throw new Error("FATAL_REFRESH_ERROR");
                     }
 

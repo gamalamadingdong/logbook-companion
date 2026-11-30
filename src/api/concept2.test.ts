@@ -1,8 +1,9 @@
 import axios, { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+const persistence = vi.hoisted(() => ({ getUser: vi.fn(), from: vi.fn() }));
 vi.mock('../services/supabase', () => ({
-    supabase: { auth: { getUser: async () => ({ data: { user: null } }) } },
+    supabase: { auth: { getUser: persistence.getUser }, from: persistence.from },
 }));
 
 import { concept2Client, getProfile } from './concept2';
@@ -18,6 +19,8 @@ function unauthorized(config: InternalAxiosRequestConfig) {
 describe('production Concept2 token refresh', () => {
     beforeEach(() => {
         vi.restoreAllMocks();
+        persistence.getUser.mockResolvedValue({ data: { user: null } });
+        persistence.from.mockReset();
         values.clear();
         events.length = 0;
         vi.stubEnv('VITE_CONCEPT2_CLIENT_ID', 'client-id');
@@ -65,6 +68,34 @@ describe('production Concept2 token refresh', () => {
         await expect(getProfile()).rejects.toMatchObject({ response: { status: 401 } });
         expect(axios.post).toHaveBeenCalledTimes(2);
         expect(values.get('concept2_refresh_token')).toBe('original-refresh');
+        expect(events).not.toContain('concept2-reconnect-required');
+    });
+
+    it('recovers credentials rotated by background sync after a stale browser refresh', async () => {
+        persistence.getUser.mockResolvedValue({ data: { user: { id: 'athlete' } } });
+        const expiry = values.get('concept2_expires_at');
+        const readConnection = vi.fn().mockResolvedValueOnce({ error: null, data: {
+            concept2_token: 'old-access', concept2_refresh_token: 'original-refresh', concept2_expires_at: expiry,
+        } }).mockResolvedValue({ error: null, data: {
+            concept2_token: 'server-access', concept2_refresh_token: 'server-refresh',
+            concept2_expires_at: new Date(Date.now() + 86_400_000).toISOString(),
+        } });
+        const guardUpdate = vi.fn().mockReturnValue({ select: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) });
+        persistence.from.mockReturnValue({
+            update: () => ({ eq: () => ({ eq: guardUpdate }) }),
+            select: () => ({ eq: () => ({ maybeSingle: readConnection }) }),
+        });
+        vi.spyOn(axios, 'post').mockRejectedValue(new AxiosError('Invalid grant', 'ERR_BAD_REQUEST', undefined, undefined, {
+            data: { error: 'invalid_grant' }, status: 400, statusText: 'Bad Request', headers: {}, config: {},
+        } as AxiosResponse));
+        concept2Client.defaults.adapter = async config => {
+            if (config.headers.Authorization !== 'Bearer server-access') throw unauthorized(config);
+            return { data: { data: { id: 42 } }, status: 200, statusText: 'OK', headers: {}, config };
+        };
+
+        await expect(getProfile()).resolves.toMatchObject({ id: 42 });
+        expect(guardUpdate).toHaveBeenCalledWith('concept2_expires_at', expiry);
+        expect(values.get('concept2_refresh_token')).toBe('server-refresh');
         expect(events).not.toContain('concept2-reconnect-required');
     });
 });
