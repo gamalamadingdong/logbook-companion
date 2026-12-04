@@ -73,6 +73,7 @@ async function recoverOrClearTokens(rejectedRefreshToken: string) {
         if (matchesRejected(current) && current?.concept2_expires_at) {
             const { data: cleared, error } = await supabase.from('user_integrations').update({
                 concept2_token: null,
+                concept2_user_id: null,
                 concept2_refresh_token: null,
                 concept2_expires_at: null,
             }).eq('user_id', user.id).eq('concept2_expires_at', current.concept2_expires_at).select('user_id').maybeSingle();

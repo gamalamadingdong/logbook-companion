@@ -4627,6 +4627,7 @@ export type Database = {
       }
       user_integrations: {
         Row: {
+          concept2_connection_revision: string
           concept2_expires_at: string | null
           concept2_refresh_token: string | null
           concept2_token: string | null
@@ -4637,6 +4638,7 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          concept2_connection_revision?: string
           concept2_expires_at?: string | null
           concept2_refresh_token?: string | null
           concept2_token?: string | null
@@ -4647,6 +4649,7 @@ export type Database = {
           user_id: string
         }
         Update: {
+          concept2_connection_revision?: string
           concept2_expires_at?: string | null
           concept2_refresh_token?: string | null
           concept2_token?: string | null
@@ -5215,6 +5218,22 @@ export type Database = {
       }
     }
     Functions: {
+      apply_concept2_webhook_workout: {
+        Args: {
+          p_account_id: string
+          p_buckets: Json
+          p_connection_revision: string
+          p_expected_id: string
+          p_expected_updated_at: string
+          p_external_id: string
+          p_user_id: string
+          p_workout: Json
+        }
+        Returns: {
+          id: string
+          updated_at: string
+        }[]
+      }
       get_club_deletion_counts: {
         Args: { p_org_id: string }
         Returns: { teams: number; schedule_events: number; assignments: number; training_enrollments: number; leaderboard_shares: number }[]
