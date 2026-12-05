@@ -48,6 +48,7 @@ export const Callback: React.FC = () => {
                 const { error: upsertError } = await supabase.from('user_integrations').upsert({
                     user_id: user.id,
                     concept2_token: token,
+                    concept2_user_id: null,
                     concept2_refresh_token: refreshToken,
                     concept2_expires_at: expiresAt
                 }, { onConflict: 'user_id' });

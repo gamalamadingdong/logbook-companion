@@ -1,11 +1,12 @@
-// @ts-expect-error -- Deno resolves remote URL imports at runtime.
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { createClient, type SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.90.1';
 import { getContinuousConcept2Name } from '../_shared/concept2-workout-naming.ts';
+import {
+  concept2Id,
+  getWebhookResult,
+  requireOwnedResult,
+  type Concept2WebhookResult,
+} from '../_shared/concept2-webhook.ts';
 
-declare const Deno: {
-  env: { get: (key: string) => string | undefined };
-  serve: (handler: (req: Request) => Response | Promise<Response>) => void;
-};
 declare const EdgeRuntime: { waitUntil?: (promise: Promise<unknown>) => void } | undefined;
 
 const corsHeaders = {
@@ -43,6 +44,8 @@ interface UserIntegration {
   concept2_token: string | null;
   concept2_refresh_token: string | null;
   concept2_expires_at: string | null;
+  concept2_user_id: string | null;
+  concept2_connection_revision: string;
 }
 
 interface Concept2ResultsPage {
@@ -100,6 +103,22 @@ interface Concept2Detail extends Record<string, unknown> {
   };
   strokes?: Concept2Stroke[];
 }
+
+interface WebhookWorkoutRow {
+  id: string;
+  source: string | null;
+  template_id: string | null;
+  updated_at: string | null;
+}
+
+interface WebhookImport {
+  detail: Concept2Detail;
+  existing: WebhookWorkoutRow | null;
+  accountId: number;
+  connectionRevision: string;
+}
+
+class WorkoutChangedDuringImport extends Error {}
 
 interface ProcessCounters {
   processed: number;
@@ -426,11 +445,11 @@ function authHeader(req: Request) {
 }
 
 async function refreshConcept2Token(
-  supabase: ReturnType<typeof createClient>,
+  supabase: SupabaseClient,
   userId: string,
   integration: UserIntegration,
 ) {
-  if (!integration.concept2_refresh_token) {
+  if (!integration.concept2_refresh_token || !integration.concept2_token) {
     throw new Error('Concept2 refresh token is missing.');
   }
 
@@ -469,26 +488,37 @@ async function refreshConcept2Token(
     ? data.refresh_token
     : integration.concept2_refresh_token;
 
-  const { error } = await supabase
+  const { data: dataAfterRefresh, error } = await supabase
     .from('user_integrations')
     .update({
       concept2_token: data.access_token,
       concept2_refresh_token: nextRefreshToken,
       concept2_expires_at: expiresAt,
     })
-    .eq('user_id', userId);
+    .eq('user_id', userId)
+    .eq('concept2_connection_revision', integration.concept2_connection_revision)
+    .select('concept2_connection_revision')
+    .maybeSingle();
 
   if (error) {
     throw new Error(`Failed to persist refreshed Concept2 token: ${error.message}`);
   }
+  if (!dataAfterRefresh) {
+    throw new Error('Concept2 connection changed during token refresh.');
+  }
 
-  return data.access_token as string;
+  return { token: data.access_token as string, revision: dataAfterRefresh.concept2_connection_revision as string };
 }
 
-async function getConcept2AccessToken(supabase: ReturnType<typeof createClient>, userId: string) {
+async function getConcept2AccessToken(
+  supabase: SupabaseClient,
+  userId: string,
+  webhookResult: Concept2WebhookResult | null,
+  firstBatch: boolean,
+) {
   const { data, error } = await supabase
     .from('user_integrations')
-    .select('concept2_token, concept2_refresh_token, concept2_expires_at')
+    .select('concept2_token, concept2_refresh_token, concept2_expires_at, concept2_user_id, concept2_connection_revision')
     .eq('user_id', userId)
     .single();
 
@@ -501,17 +531,36 @@ async function getConcept2AccessToken(supabase: ReturnType<typeof createClient>,
     throw new Error('Concept2 access token is missing.');
   }
 
-  const expiresAt = integration.concept2_expires_at ? Date.parse(integration.concept2_expires_at) : 0;
-  const expiresSoon = !expiresAt || expiresAt <= Date.now() + 60_000;
-
-  if (expiresSoon) {
-    return refreshConcept2Token(supabase, userId, integration);
+  if (webhookResult && integration.concept2_user_id !== String(webhookResult.accountId)) {
+    throw new Error('Concept2 connection changed before webhook import.');
   }
 
-  return integration.concept2_token;
+  const expiresAt = integration.concept2_expires_at ? Date.parse(integration.concept2_expires_at) : 0;
+  const connection = !expiresAt || expiresAt <= Date.now() + 60_000
+    ? await refreshConcept2Token(supabase, userId, integration)
+    : { token: integration.concept2_token, revision: integration.concept2_connection_revision };
+
+  if (!webhookResult && firstBatch) {
+    try {
+      const account = await fetchConcept2Json(connection.token, new URL('users/me', CONCEPT2_API_BASE_URL).toString());
+      const accountId = isObject(account) ? concept2Id(account.id) : null;
+      if (!accountId) throw new Error('Concept2 account ID was missing.');
+      if (String(accountId) !== integration.concept2_user_id) {
+        const { error: identityError } = await supabase.from('user_integrations')
+          .update({ concept2_user_id: String(accountId) })
+          .eq('user_id', userId)
+          .eq('concept2_connection_revision', connection.revision);
+        if (identityError) throw identityError;
+      }
+    } catch {
+      console.warn('[run-c2-sync-batch] Could not record Concept2 account identity');
+    }
+  }
+
+  return connection;
 }
 
-async function selectQueuedJob(supabase: ReturnType<typeof createClient>, jobId: string | null) {
+async function selectQueuedJob(supabase: SupabaseClient, jobId: string | null) {
   let query = supabase
     .from('c2_sync_jobs')
     .select('id, user_id, status, requested_from, requested_to, attempt_count, metadata')
@@ -532,7 +581,7 @@ async function selectQueuedJob(supabase: ReturnType<typeof createClient>, jobId:
   return data as C2SyncJob | null;
 }
 
-async function claimJob(supabase: ReturnType<typeof createClient>, job: C2SyncJob) {
+async function claimJob(supabase: SupabaseClient, job: C2SyncJob) {
   const metadata = getMetadata(job);
   const { data, error } = await supabase
     .from('c2_sync_jobs')
@@ -570,7 +619,7 @@ async function claimJob(supabase: ReturnType<typeof createClient>, job: C2SyncJo
 }
 
 async function updateJobFailure(
-  supabase: ReturnType<typeof createClient>,
+  supabase: SupabaseClient,
   job: C2SyncJob,
   code: string,
   error: unknown,
@@ -607,7 +656,7 @@ async function triggerNextBatch(supabaseUrl: string, serviceRoleKey: string, job
 }
 
 async function markJobItem(
-  supabase: ReturnType<typeof createClient>,
+  supabase: SupabaseClient,
   job: C2SyncJob,
   summary: Concept2Summary,
   status: 'queued' | 'processing' | 'succeeded' | 'skipped_existing' | 'skipped_filtered' | 'failed',
@@ -639,7 +688,7 @@ async function markJobItem(
   }
 }
 
-async function getBaselineWatts(supabase: ReturnType<typeof createClient>, userId: string) {
+async function getBaselineWatts(supabase: SupabaseClient, userId: string) {
   const { data } = await supabase
     .from('user_baseline_metrics')
     .select('pr_2k_watts')
@@ -650,7 +699,7 @@ async function getBaselineWatts(supabase: ReturnType<typeof createClient>, userI
   return watts || 202;
 }
 
-async function hasExistingWorkout(supabase: ReturnType<typeof createClient>, userId: string, externalId: string) {
+async function hasExistingWorkout(supabase: SupabaseClient, userId: string, externalId: string) {
   const { data, error } = await supabase
     .from('workout_logs')
     .select('id')
@@ -666,7 +715,7 @@ async function hasExistingWorkout(supabase: ReturnType<typeof createClient>, use
 }
 
 async function findMatchingWorkout(
-  supabase: ReturnType<typeof createClient>,
+  supabase: SupabaseClient,
   userId: string,
   summary: Concept2Summary,
 ) {
@@ -677,7 +726,7 @@ async function findMatchingWorkout(
 
   const { data, error } = await supabase
     .from('workout_logs')
-    .select('id, source, distance_meters, duration_seconds')
+    .select('id, source, external_id, distance_meters, duration_seconds')
     .eq('user_id', userId)
     .gte('completed_at', minDate)
     .lte('completed_at', maxDate);
@@ -700,10 +749,11 @@ function shouldUpgrade(existingSource: string | null | undefined, newSource: str
 }
 
 async function matchWorkoutToTemplate(
-  supabase: ReturnType<typeof createClient>,
+  supabase: SupabaseClient,
   workoutId: string,
   userId: string,
   canonicalName: string,
+  expectedUpdatedAt?: string,
 ) {
   const canonicalSignature = normalizeForMatching(canonicalName);
   if (!canonicalSignature) return null;
@@ -729,20 +779,20 @@ async function matchWorkoutToTemplate(
   const match_confidence = template.created_by === userId ? 0.92 : 0.84;
   const match_reason = template.created_by === userId ? 'exact_user_template' : 'exact_community_template';
 
-  const { error } = await supabase
-    .from('workout_logs')
+  let update = supabase.from('workout_logs')
     .update({ template_id: template.id, match_confidence, match_reason })
-    .eq('id', workoutId);
+    .eq('id', workoutId)
+    .eq('user_id', userId);
 
-  if (error) {
-    return null;
+  if (expectedUpdatedAt) {
+    update = update.eq('updated_at', expectedUpdatedAt).is('template_id', null);
   }
-
-  return template.id as string;
+  const { data: matched, error } = await update.select('id').maybeSingle();
+  return error || !matched ? null : template.id as string;
 }
 
 async function linkAssignment(
-  supabase: ReturnType<typeof createClient>,
+  supabase: SupabaseClient,
   workoutId: string,
   userId: string,
   completedAt: string,
@@ -773,7 +823,7 @@ async function linkAssignment(
   return true;
 }
 
-async function refreshPersonalRecords(supabase: ReturnType<typeof createClient>, userId: string) {
+async function refreshPersonalRecords(supabase: SupabaseClient, userId: string) {
   const { data, error } = await supabase
     .from('workout_logs')
     .select('canonical_name, distance_meters, duration_seconds')
@@ -809,13 +859,14 @@ async function refreshPersonalRecords(supabase: ReturnType<typeof createClient>,
 }
 
 async function processWorkoutSummary(
-  supabase: ReturnType<typeof createClient>,
+  supabase: SupabaseClient,
   job: C2SyncJob,
   token: string,
   summary: Concept2Summary,
   baseWatts: number,
   machineTypes: Record<string, boolean>,
   forceResync: boolean,
+  webhook?: WebhookImport,
 ) {
   const machineType = summary.type || 'rower';
   if (machineTypes[machineType] === false) {
@@ -823,7 +874,7 @@ async function processWorkoutSummary(
     return 'skipped_filtered' as const;
   }
 
-  if (!forceResync && await hasExistingWorkout(supabase, job.user_id, String(summary.id))) {
+  if (!webhook && !forceResync && await hasExistingWorkout(supabase, job.user_id, String(summary.id))) {
     await markJobItem(supabase, job, summary, 'skipped_existing');
     return 'skipped_existing' as const;
   }
@@ -831,7 +882,7 @@ async function processWorkoutSummary(
   await markJobItem(supabase, job, summary, 'processing');
 
   try {
-    const detail = await fetchConcept2Json(token, buildResultDetailUrl(summary.id)) as Concept2Detail;
+    const detail = webhook?.detail ?? await fetchConcept2Json(token, buildResultDetailUrl(summary.id)) as Concept2Detail;
     const strokesResult = await fetchConcept2Json(token, buildStrokesUrl(summary.id), true);
     const strokes = Array.isArray(strokesResult) ? strokesResult as Concept2Stroke[] : [];
     const fullData = { ...detail, strokes };
@@ -871,45 +922,65 @@ async function processWorkoutSummary(
       avg_split_500m: avgSplit,
     };
 
-    const match = await findMatchingWorkout(supabase, job.user_id, summary);
-    if (match) {
-      if (shouldUpgrade(match.source, 'concept2')) {
+    let workoutId: string;
+    let savedAt: string | undefined;
+    if (webhook) {
+      const { data: saved, error } = await supabase.rpc('apply_concept2_webhook_workout', {
+        p_user_id: job.user_id,
+        p_external_id: String(summary.id),
+        p_account_id: String(webhook.accountId),
+        p_connection_revision: webhook.connectionRevision,
+        p_expected_id: webhook.existing?.id ?? null,
+        p_expected_updated_at: webhook.existing?.updated_at ?? null,
+        p_workout: record,
+        p_buckets: calculatePowerBuckets(strokes),
+      }).maybeSingle();
+      if (error) throw new Error('Failed to save the Concept2 workout.');
+      if (!saved) throw new WorkoutChangedDuringImport('Workout changed during Concept2 webhook import.');
+      if (!isObject(saved) || typeof saved.id !== 'string' || typeof saved.updated_at !== 'string') {
+        throw new Error('Invalid Concept2 workout save receipt.');
+      }
+      workoutId = saved.id;
+      savedAt = saved.updated_at;
+    } else {
+      const match = await findMatchingWorkout(supabase, job.user_id, summary);
+      if (match) {
+        if ((!forceResync && match.external_id === String(summary.id)) || !shouldUpgrade(match.source, 'concept2')) {
+          await markJobItem(supabase, job, summary, 'skipped_existing', {
+            metadata: { matched_log_id: match.id, matched_source: match.source },
+          });
+          return 'skipped_existing' as const;
+        }
         record.id = match.id;
-      } else {
-        await markJobItem(supabase, job, summary, 'skipped_existing', {
-          metadata: { matched_log_id: match.id, matched_source: match.source },
-        });
+      }
+
+      const writeQuery = record.id
+        ? supabase.from('workout_logs').update(record).eq('id', record.id).select('id')
+        : supabase.from('workout_logs')
+          .upsert(record, { onConflict: 'external_id', ignoreDuplicates: !forceResync })
+          .select('id');
+      const { data: upserted, error } = await writeQuery.limit(1);
+      if (!forceResync && !error && !upserted?.length &&
+        await hasExistingWorkout(supabase, job.user_id, String(summary.id))) {
+        await markJobItem(supabase, job, summary, 'skipped_existing');
         return 'skipped_existing' as const;
+      }
+      if (error || !Array.isArray(upserted) || !upserted[0]?.id) {
+        throw new Error(`Failed to upsert workout ${summary.id}: ${error?.message ?? 'No workout returned.'}`);
+      }
+      workoutId = upserted[0].id;
+
+      if (strokes.length) {
+        await supabase.from('workout_power_distribution')
+          .upsert({ workout_id: workoutId, buckets: calculatePowerBuckets(strokes) });
       }
     }
 
-    const writeQuery = record.id
-      ? supabase
-        .from('workout_logs')
-        .update(record)
-        .eq('id', record.id)
-        .select('id')
-      : supabase
-        .from('workout_logs')
-        .upsert(record, { onConflict: 'external_id' })
-        .select('id');
-
-    const { data: upserted, error } = await writeQuery.limit(1);
-
-    if (error || !Array.isArray(upserted) || !upserted[0]?.id) {
-      throw new Error(`Failed to upsert workout ${summary.id}: ${error?.message ?? 'No workout returned.'}`);
-    }
-
-    const workoutId = upserted[0].id as string;
-    const templateId = await matchWorkoutToTemplate(supabase, workoutId, job.user_id, canonicalName);
-    const assignmentLinked = await linkAssignment(supabase, workoutId, job.user_id, summary.date, templateId);
-
-    if (strokes.length) {
-      const buckets = calculatePowerBuckets(strokes);
-      await supabase
-        .from('workout_power_distribution')
-        .upsert({ workout_id: workoutId, buckets });
-    }
+    const templateId = webhook?.existing
+      ? webhook.existing.template_id
+      : await matchWorkoutToTemplate(supabase, workoutId, job.user_id, canonicalName, savedAt);
+    const assignmentLinked = !webhook?.existing
+      && await linkAssignment(supabase, workoutId, job.user_id, summary.date, templateId);
 
     await markJobItem(supabase, job, summary, 'succeeded', {
       metadata: {
@@ -922,6 +993,7 @@ async function processWorkoutSummary(
 
     return 'succeeded' as const;
   } catch (error) {
+    if (error instanceof WorkoutChangedDuringImport) throw error;
     const message = error instanceof Error ? error.message : 'Workout processing failed.';
     await markJobItem(supabase, job, summary, 'failed', {
       error_code: 'workout_processing_error',
@@ -931,7 +1003,39 @@ async function processWorkoutSummary(
   }
 }
 
-Deno.serve(async (req: Request) => {
+async function processWebhookResult(
+  supabase: SupabaseClient,
+  job: C2SyncJob,
+  connection: { token: string; revision: string },
+  target: Concept2WebhookResult,
+  baseWatts: number,
+) {
+  for (let attempt = 0; ; attempt += 1) {
+    const { data: existing, error } = await supabase.from('workout_logs')
+      .select('id, source, template_id, updated_at')
+      .eq('user_id', job.user_id)
+      .eq('external_id', String(target.resultId))
+      .maybeSingle();
+    if (error) throw new Error('Failed to look up the Concept2 workout.');
+    if (existing && existing.source !== 'concept2') return 'skipped_existing';
+
+    const rawResult = await fetchConcept2Json(connection.token, buildResultDetailUrl(target.resultId), true);
+    // A queued add or edit can arrive after the athlete has deleted the result.
+    if (rawResult === null) return null;
+    const detail = requireOwnedResult(rawResult, target);
+    const summary = asSummary(detail);
+    if (!summary) throw new Error('Concept2 returned an invalid workout.');
+    try {
+      return await processWorkoutSummary(supabase, job, connection.token, summary, baseWatts, {}, false, {
+        detail, existing, accountId: target.accountId, connectionRevision: connection.revision,
+      });
+    } catch (error) {
+      if (!(error instanceof WorkoutChangedDuringImport) || attempt > 0) throw error;
+    }
+  }
+}
+
+export async function handleC2SyncBatch(req: Request): Promise<Response> {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders });
   }
@@ -1005,12 +1109,22 @@ Deno.serve(async (req: Request) => {
     let hasMore = false;
 
     try {
-      const token = await getConcept2AccessToken(supabase, job.user_id);
+      const webhook = getWebhookResult(metadata);
+      const connection = await getConcept2AccessToken(supabase, job.user_id, webhook, nextPage === 1);
+      const { token } = connection;
       const baseWatts = await getBaselineWatts(supabase, job.user_id);
       const machineTypes = getMachineTypes(metadata);
       const forceResync = getBooleanMetadata(metadata, 'force_resync', false);
 
-      for (let i = 0; i < pageLimit; i += 1) {
+      if (webhook) {
+        const status = await processWebhookResult(supabase, job, connection, webhook, baseWatts);
+        summariesSeen = status === null ? 0 : 1;
+        workoutsProcessed = status === 'succeeded' ? 1 : 0;
+        workoutsSkippedExisting = status === 'skipped_existing' ? 1 : 0;
+        workoutsFailed = status === 'failed' ? 1 : 0;
+      }
+
+      for (let i = 0; !webhook && i < pageLimit; i += 1) {
         if (Date.now() - startedAt >= timeBudgetMs) {
           hasMore = true;
           break;
@@ -1162,4 +1276,6 @@ Deno.serve(async (req: Request) => {
     const status = message.includes('must') ? 400 : 500;
     return jsonResponse(status, { error: message });
   }
-});
+}
+
+if (import.meta.main) Deno.serve(handleC2SyncBatch);

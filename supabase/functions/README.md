@@ -84,3 +84,39 @@ confirmed in the recipient inbox with subject
 `New Logbook Companion signup: Sam Gammon`, sender
 `admins@mail.readyall.org`, and canonical account fields. Sender configuration
 was not changed as part of the reliability hardening.
+
+## Concept2 result webhook
+
+The Concept2 webhook imports individual result adds and edits through the
+existing sync worker. It honors the athlete's automatic-sync preference.
+Concept2 deletions leave the local history intact. Delivery retries and
+signatures are unspecified in the [Concept2 webhook documentation](https://log.concept2.com/developers/documentation/#webhooks).
+The receiver returns a retryable HTTP response when the worker fails. App-open
+and manual sync remain available for catch-up.
+
+1. Apply the `protect_concept2_webhook_import` migration. It protects the
+   verified account binding and commits the workout and power buckets in one
+   transaction. Each Concept2 account has one webhook destination, matching
+   the existing global uniqueness of imported Concept2 result IDs.
+2. Deploy `run-c2-sync-batch` with its existing JWT configuration. It
+   records the authenticated Concept2 account ID on the next regular sync for
+   each linked athlete. If a test account is unmapped, run one regular sync and
+   verify its Concept2 account ID was populated before testing delivery.
+3. Set a dedicated `CONCEPT2_WEBHOOK_SECRET` Edge Function secret with 32 random
+   bytes encoded as 64 lowercase hex characters. Deploy only `concept2-webhook`
+   with gateway JWT verification disabled. Its URL suffix is a credential.
+   Keep the full URL out of shared logs, screenshots, and source control.
+   Restrict access to request logs. Rotate the secret and update the portal
+   URL together if the credential is shared inadvertently.
+4. In the Concept2 developer portal for the matching OAuth client, enter
+   `https://<project-ref>.supabase.co/functions/v1/concept2-webhook/<secret>`.
+   The worker fetches the result using the linked athlete's OAuth connection
+   and verifies the returned result and owner IDs before writing the workout.
+5. Close the app and upload a test result to Concept2. Confirm the webhook job
+   completed and its workout row exists before opening the app again. Edit the
+   result and confirm the same row updates while preserving local notes,
+   manual RWN, and template links. A POST with a wrong secret should return
+   401. Monitor `c2_sync_jobs` rows whose metadata trigger is
+   `concept2-webhook` for failed or stalled imports.
+
+Clearing the webhook URL in the Concept2 portal disables future push imports.
