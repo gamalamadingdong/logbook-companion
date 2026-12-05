@@ -52,3 +52,27 @@ Deno.test('returns a retryable failure when the import does not complete', async
   assert.equal(response.status, 503);
   assert.equal(await response.text(), '');
 });
+
+Deno.test('reports payload validation failures without logging payload values or failed authentication', async () => {
+  const rejections: unknown[] = [];
+  const handle = createConcept2WebhookHandler({
+    secret,
+    handleResult: () => { throw new Error('unexpected dispatch'); },
+    onInvalidPayload: (details) => rejections.push(details),
+  });
+  const invalid = { data: { type: 'result-added', result: { id: '745', user_id: 23, comments: 'private' } } };
+  assert.equal((await handle(request(invalid, 'wrong'))).status, 401);
+  assert.deepEqual(rejections, []);
+  assert.equal((await handle(request(invalid))).status, 400);
+  assert.deepEqual(rejections, [{
+    reason: 'invalid_result_identity',
+    bodyType: 'object',
+    dataType: 'object',
+    rootHasEventType: false,
+    eventType: 'result-added',
+    resultType: 'object',
+    resultIdType: 'string',
+    accountIdType: 'number',
+    deletedIdType: 'undefined',
+  }]);
+});

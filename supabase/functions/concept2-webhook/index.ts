@@ -55,5 +55,6 @@ Deno.serve(createConcept2WebhookHandler({
       throw new Error('Concept2 webhook job did not complete.');
     }
   },
+  onInvalidPayload: (details) => console.warn('[concept2-webhook] Invalid payload', details),
   onError: () => console.error('[concept2-webhook] Delivery failed'),
 }));
