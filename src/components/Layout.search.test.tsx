@@ -25,6 +25,14 @@ beforeEach(() => {
 });
 afterEach(async () => { await act(async () => root.unmount()); document.body.replaceChildren(); });
 async function render() { await act(async () => root.render(<MemoryRouter><Layout><Probe /></Layout></MemoryRouter>)); }
+it('keeps workout entry in the mobile drawer and out of the desktop sidebar', async () => {
+  await render();
+  expect(document.querySelector('aside a[href="/"]')).not.toBeNull();
+  expect(document.querySelector('aside a[href="/completed-workout/new"]')).toBeNull();
+  await act(async () => button('Open navigation menu').click());
+  expect(document.querySelector('[role="dialog"] a[href="/completed-workout/new"]')?.textContent).toContain('Log a workout');
+});
+
 describe('PM5 navigation', () => {
   it.each([false, true])('keeps Train on mobile and limits the sidebar link to native apps (native=%s)', async native => {
     const platform = vi.spyOn(Capacitor, 'isNativePlatform').mockReturnValue(native);

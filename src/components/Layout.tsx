@@ -3,7 +3,7 @@ import { connectConcept2 } from '../services/concept2Auth';
 import React, { useState, useEffect, useCallback } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
-import { Blocks, Bluetooth, Bug, LogOut, Waves, Home, TrendingUp, Database, Link as LinkIcon, Settings, MessageSquare, BookOpen, Users, Library, Search, Plus, RefreshCw } from 'lucide-react';
+import { Blocks, Bluetooth, Bug, LogOut, Waves, Home, TrendingUp, Database, Link as LinkIcon, Settings, MessageSquare, BookOpen, Users, Library, Search, RefreshCw } from 'lucide-react';
 import { useConcept2SyncStatus } from '../hooks/useConcept2SyncStatus';
 import { NotificationBell } from './NotificationBell';
 import { FeedbackModal } from './FeedbackModal';
@@ -89,7 +89,6 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
 
     const links = [
         { path: '/', label: 'Log Dashboard', icon: Home },
-        { path: '/completed-workout/new', label: 'Add completed workout', icon: Plus },
         ...(Capacitor.isNativePlatform() ? [{ path: '/pm5', label: 'Connect PM5', icon: Bluetooth }] : []),
         { path: '/analytics', label: 'Analysis', icon: TrendingUp },
         { path: '/sync', label: 'Sync Data', icon: Database },
