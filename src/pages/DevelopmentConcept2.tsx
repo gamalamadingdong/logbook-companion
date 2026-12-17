@@ -3,7 +3,7 @@ import { connectConcept2, developmentConcept2, getDevelopmentPublishBlockers, va
   type DevelopmentConnection, type DevelopmentResult, type DevelopmentPublication, type DevelopmentWorkoutDraftErrors } from '../services/concept2Auth';
 import { useAuth } from '../hooks/useAuth';
 import { supabase } from '../services/supabase';
-import { Button, Input, Select } from '../components/ui';
+import { Button, Card, Input, Select } from '../components/ui';
 
 type ManualRow = { id: string; completed_at: string; distance_meters: number | null; duration_seconds: number | null; manual_rwn: string | null; raw_data: unknown };
 
@@ -167,14 +167,19 @@ export function DevelopmentConcept2() {
     <h1 className="text-2xl font-bold">Concept2 development connection</h1>
     <p>Development imports and publication links are stored separately from production Concept2 history, analytics, and assignments.</p>
     {!user ? <p>Sign in to Logbook Companion before connecting.</p> : <>
-      <p role="status">{loading ? 'Checking development connection…' : connection?.busy ? 'Operation pending. Operator recovery required; do not retry.' :
-        connection?.connected ? `Connected to development account ${connection.provider_user_id}.` : 'Not connected to development.'}</p>
-      {connection?.connected && !connection.can_publish && <p>Current connection has read-only access. Reconnect to request Concept2 development publishing permission.</p>}
-      {connection?.can_publish && <p className="text-emerald-300">Development write permission is ready.</p>}
-      <button className="px-4 min-h-11 rounded bg-emerald-700 disabled:opacity-50" disabled={loading || pending || connection?.busy}
-        onClick={() => void connectConcept2()}>{connection?.connected ? 'Reconnect for publishing' : 'Connect development account'}</button>
-      <button className="ml-3 px-4 min-h-11 rounded bg-neutral-700 disabled:opacity-50" disabled={!connection?.connected || pending || connection?.busy}
-        onClick={() => void refresh()}>Check / refresh connection</button>
+      <Card className="space-y-3 text-content-primary">
+        <h2 className="text-lg font-semibold">Manage development connection</h2>
+        <p role="status">{loading ? 'Checking development connection…' : connection?.busy ? 'Operation pending. Operator recovery required. Do not retry.' :
+          connection?.connected ? `Connected to development account ${connection.provider_user_id}.` : 'Not connected to development.'}</p>
+        {connection?.connected && !connection.can_publish && <p>Read-only access. Reauthorize to request development publishing permission.</p>}
+        {connection?.can_publish && <p className="text-emerald-300">Development write permission is ready.</p>}
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <Button className="min-h-11" disabled={loading || pending || connection?.busy}
+            onClick={() => void connectConcept2()}>{connection?.connected ? 'Reauthorize Concept2' : 'Connect development account'}</Button>
+          {connection?.connected && <Button className="min-h-11" variant="secondary" disabled={loading || pending || connection.busy}
+            onClick={() => void refresh()}>Check / refresh connection</Button>}
+        </div>
+      </Card>
       <div className="space-y-3 rounded border border-neutral-700 p-4">
         <h2 className="text-lg font-semibold">Publish an LC test row to Concept2 development</h2>
         <p>For a manual summary test, save a completed fixed-distance or fixed-time LC row. You can also save one of the named synthetic interval fixtures below. Saving a row does not publish it.</p>

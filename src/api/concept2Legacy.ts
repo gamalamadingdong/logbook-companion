@@ -26,7 +26,7 @@ const withRefreshLock = async <T>(fn: () => Promise<T>): Promise<T> => {
     return fn();
 };
 
-async function persistConcept2Tokens(userId: string, token: string, refreshToken: string | null | undefined, expiresAt: string | undefined) {
+async function persistConcept2Tokens(userId: string, previousExpiry: string, token: string, refreshToken: string | null | undefined, expiresAt: string | undefined) {
     const payload: {
         user_id: string;
         concept2_token: string;
@@ -45,13 +45,10 @@ async function persistConcept2Tokens(userId: string, token: string, refreshToken
         payload.concept2_expires_at = expiresAt;
     }
 
-    const { error } = await supabase
-        .from('user_integrations')
-        .upsert(payload, { onConflict: 'user_id' });
+    const { data, error } = await supabase.from('user_integrations').update(payload)
+        .eq('user_id', userId).eq('concept2_expires_at', previousExpiry).select('user_id').maybeSingle();
 
-    if (error) {
-        console.error('Failed to persist refreshed Concept2 tokens to user_integrations:', error);
-    }
+    if (error || !data) throw new Error('Could not save refreshed Concept2 connection.');
 }
 
 async function recoverOrClearTokens(rejectedRefreshToken: string) {
@@ -154,28 +151,22 @@ async function refreshAccessToken(refreshToken: string): Promise<string> {
                 const newToken = response.data.access_token;
                 const newRefreshToken = response.data.refresh_token;
 
+                const expiresAt = response.data.expires_in
+                    ? new Date(Date.now() + response.data.expires_in * 1000).toISOString() : undefined;
+                // Match the pre-refresh expiry so a concurrent disconnect or rotation wins.
+                const { data: { user }, error: authError } = await supabase.auth.getUser();
+                if (authError) throw authError;
+                if (user) {
+                    if (!currentExpiresAt) throw new Error('Please reauthorize Concept2.');
+                    await persistConcept2Tokens(user.id, currentExpiresAt, newToken, newRefreshToken, expiresAt);
+                }
+                if (localStorage.getItem('concept2_refresh_token') !== refreshToken) throw new Error('Concept2 connection changed.');
                 localStorage.setItem('concept2_token', newToken);
                 if (newRefreshToken) {
                     localStorage.setItem('concept2_refresh_token', newRefreshToken);
                 }
-                if (response.data.expires_in) {
-                    const expiresAt = new Date(Date.now() + (response.data.expires_in * 1000)).toISOString();
+                if (expiresAt) {
                     localStorage.setItem('concept2_expires_at', expiresAt);
-                }
-
-                // Persist to DB with explicit error reporting (prevents silent token drift)
-                const { data: { user } } = await supabase.auth.getUser();
-                if (user) {
-                    await persistConcept2Tokens(
-                        user.id,
-                        newToken,
-                        newRefreshToken,
-                        response.data.expires_in
-                            ? new Date(Date.now() + (response.data.expires_in * 1000)).toISOString()
-                            : undefined
-                    );
-                } else {
-                    console.warn('Concept2 refresh succeeded but no authenticated Supabase user was available to persist tokens.');
                 }
 
                 window.dispatchEvent(new CustomEvent('concept2-token-updated'));

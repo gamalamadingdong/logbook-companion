@@ -61,6 +61,23 @@ describe('production Concept2 token refresh', () => {
         expect(events).not.toContain('concept2-reconnect-required');
     });
 
+    it('does not restore refreshed credentials after a concurrent disconnect', async () => {
+        persistence.getUser.mockResolvedValue({ data: { user: { id: 'athlete' } } });
+        const expiry = values.get('concept2_expires_at');
+        const guard = vi.fn().mockReturnValue({ select: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) });
+        persistence.from.mockReturnValue({ update: () => ({ eq: () => ({ eq: guard }) }) });
+        vi.spyOn(axios, 'post').mockImplementation(async () => {
+            values.clear();
+            return { data: { access_token: 'late-access', refresh_token: 'late-refresh', expires_in: 604800 } };
+        });
+        concept2Client.defaults.adapter = async config => { throw unauthorized(config); };
+
+        await expect(getProfile()).rejects.toBeDefined();
+        expect(guard).toHaveBeenCalledWith('concept2_expires_at', expiry);
+        expect(values.has('concept2_token')).toBe(false);
+        expect(values.has('concept2_refresh_token')).toBe(false);
+    });
+
     it('preserves the connection when refresh fails without an invalid grant', async () => {
         vi.spyOn(axios, 'post').mockRejectedValue(new AxiosError('Invalid scope', 'ERR_BAD_REQUEST', undefined, undefined, {
             data: { error: 'invalid_scope', error_description: 'Check the results:read scope.' },

@@ -127,10 +127,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
     try {
-      const localToken = localStorage.getItem('concept2_token');
-      const localRefreshToken = localStorage.getItem('concept2_refresh_token');
-      const localExpiresAt = localStorage.getItem('concept2_expires_at');
-
       const { data, error } = await supabase
         .from('user_integrations')
         .select('concept2_token, concept2_refresh_token, concept2_expires_at')
@@ -142,39 +138,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return;
       }
 
-      const dbToken = data?.concept2_token;
-      const dbRefreshToken = data?.concept2_refresh_token;
-      const dbExpiresAt = data?.concept2_expires_at;
-
-      if (dbToken) {
-        localStorage.setItem('concept2_token', dbToken);
-      }
-      if (dbRefreshToken) {
-        localStorage.setItem('concept2_refresh_token', dbRefreshToken);
-      }
-      if (dbExpiresAt) {
-        localStorage.setItem('concept2_expires_at', dbExpiresAt);
-      }
-
-      // Self-heal path: if DB has missing Concept2 fields but local storage has values,
-      // persist local values so future sessions restore correctly.
-      const shouldBackfillToken = !dbToken && !!localToken;
-      const shouldBackfillRefresh = !dbRefreshToken && !!localRefreshToken;
-      const shouldBackfillExpiry = !dbExpiresAt && !!localExpiresAt;
-
-      if (shouldBackfillToken || shouldBackfillRefresh || shouldBackfillExpiry) {
-        const { error: upsertErr } = await supabase
-          .from('user_integrations')
-          .upsert({
-            user_id: userId,
-            concept2_token: localToken,
-            concept2_refresh_token: localRefreshToken,
-            concept2_expires_at: localExpiresAt
-          }, { onConflict: 'user_id' });
-
-        if (upsertErr) {
-          console.error('Error backfilling C2 tokens to database:', upsertErr);
-        }
+      // A disconnect on another device must win over cached browser credentials.
+      for (const key of ['concept2_token', 'concept2_refresh_token', 'concept2_expires_at'] as const) {
+        const value = data?.[key];
+        if (value) localStorage.setItem(key, value);
+        else localStorage.removeItem(key);
       }
 
       // Notify any listeners (Sync page, status badges) that token state may have changed.

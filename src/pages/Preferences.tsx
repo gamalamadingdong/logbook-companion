@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import { supabase, type UserProfile } from '../services/supabase';
@@ -450,7 +451,7 @@ export const Preferences: React.FC = () => {
                         {/* Concept2 Sync Settings - Note: Auto-sync controlled via localStorage */}
                         <div className="mt-6 pt-6 border-t border-neutral-800">
                             <h3 className="font-medium text-neutral-200 mb-3">Concept2 Sync</h3>
-                            <p className="text-sm text-neutral-400">Sync is currently controlled via the Sync page. Visit the Sync page to manage your Concept2 connection.</p>
+                            <Link to="/sync" className="inline-flex min-h-11 items-center text-sm text-content-primary underline">Manage Concept2 connection</Link>
                         </div>
 
                         <div className="mt-6 pt-6 border-t border-neutral-800">
@@ -717,47 +718,6 @@ export const Preferences: React.FC = () => {
                         </button>
                     </div>
 
-                    <div className="p-6 flex flex-col md:flex-row items-center justify-between gap-4">
-                        <div>
-                            <h3 className="text-neutral-300 font-medium">Remove Integrations & Tokens</h3>
-                            <p className="text-neutral-500 text-sm mt-1">
-                                Removes your Concept2 connection and clears all stored tokens.
-                            </p>
-                        </div>
-                        <button
-                            onClick={async () => {
-                                if (!window.confirm("Disconnect Concept2 and clear all tokens?")) return;
-
-                                setSaving(true);
-                                setMessage(null);
-                                try {
-                                    if (!profile?.user_id) throw new Error("Not logged in");
-                                    const { error } = await supabase
-                                        .from('user_integrations')
-                                        .delete()
-                                        .eq('user_id', profile.user_id);
-
-                                    if (error) throw error;
-
-                                    // Clear local storage too
-                                    localStorage.removeItem('concept2_token');
-                                    localStorage.removeItem('concept2_refresh_token');
-                                    localStorage.removeItem('concept2_expires_at');
-
-                                    setMessage({ type: 'success', text: 'Integrations removed.' });
-                                } catch (err: unknown) {
-                                    const errorMessage = err instanceof Error ? err.message : 'Unknown error';
-                                    setMessage({ type: 'error', text: 'Removal failed: ' + errorMessage });
-                                } finally {
-                                    setSaving(false);
-                                }
-                            }}
-                            disabled={saving}
-                            className="bg-rose-950 hover:bg-rose-900 text-rose-500 hover:text-rose-400 border border-rose-900/50 px-4 py-2 rounded-lg font-medium transition-colors disabled:opacity-50 text-sm whitespace-nowrap"
-                        >
-                            Remove Integrations
-                        </button>
-                    </div>
                 </div>
             </div>
 

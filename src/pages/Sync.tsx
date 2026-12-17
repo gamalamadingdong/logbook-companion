@@ -1,3 +1,4 @@
+import { useLocation } from 'react-router-dom';
 
 import React, { useEffect, useState } from 'react';
 import { initiateGoogleLogin, createSheet, appendData } from '../api/googleSheets';
@@ -64,7 +65,7 @@ const formatJobStatus = (job: C2SyncJob | null, fallbackStatus: string) => {
 };
 
 import { legacyConcept2Enabled } from '../services/concept2Environment';
-import { connectConcept2 } from '../services/concept2Auth';
+import { Concept2Connection } from '../components/Concept2Connection';
 import { DevelopmentConcept2 } from './DevelopmentConcept2';
 
 export const Sync: React.FC = () => legacyConcept2Enabled ? <ProductionSync /> : <DevelopmentConcept2 />;
@@ -101,7 +102,8 @@ const ProductionSync: React.FC = () => {
     const [localStatus, setLocalStatus] = useState<string>('');
     const [localProgress] = useState(0);
     const [localError, setLocalError] = useState<string | null>(null);
-    const { tokensReady } = useAuth();
+    const { state } = useLocation();
+    const { user, tokensReady } = useAuth();
 
     // CHECK CONNECTION STATUS
     const [browserConnected, setBrowserConnected] = useState(!!localStorage.getItem('concept2_token'));
@@ -154,11 +156,6 @@ const ProductionSync: React.FC = () => {
             window.removeEventListener('focus', checkConnection);
         };
     }, [tokensReady]);
-
-    const handleC2Connect = () => {
-        void connectConcept2();
-    };
-
 
     useEffect(() => {
         // Handle Google OAuth Redirect
@@ -238,7 +235,7 @@ const ProductionSync: React.FC = () => {
     };
 
     return (
-        <div className="min-h-screen bg-neutral-950 px-4 py-6 text-white sm:p-6 md:p-12 font-sans">
+        <div className="min-h-screen bg-neutral-950 space-y-5 px-4 py-6 text-white sm:p-6 md:p-12 font-sans">
             <div className="max-w-3xl mx-auto space-y-8">
 
                 {/* Header (Local) */}
@@ -251,48 +248,25 @@ const ProductionSync: React.FC = () => {
 
             </div>
 
-            {/* Database Sync Card */}
-            <div className="space-y-6 rounded-2xl border border-neutral-800 bg-neutral-900/50 p-4 sm:p-8">
-                <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
-                    <div className={`p-3 rounded-xl transition-colors ${isConnected ? 'bg-emerald-500/10 text-emerald-500' : 'bg-red-500/10 text-red-500'}`}>
-                        {isConnected ? <RefreshCw size={24} /> : <AlertCircle size={24} />}
-                    </div>
-                    <div>
-                        <h2 className="flex flex-wrap items-center gap-2 text-xl font-semibold text-white">
-                            Concept2 workout sync
-                            {!isConnected && <span className="text-xs bg-red-500/20 text-red-500 px-2 py-1 rounded-full border border-red-500/30">Disconnected</span>}
-                            {isConnected && <span className="text-xs bg-emerald-500/20 text-emerald-500 px-2 py-1 rounded-full border border-emerald-500/30">Connected</span>}
-                        </h2>
-                        <p className="text-neutral-400 mt-1 max-w-lg">
-                            Import workouts from your Concept2 Logbook. Sync continues when you leave this page.
-                        </p>
-                    </div>
-                </div>
+            {state?.concept2Failed && <p role="alert" className="text-sm text-red-400">
+                Concept2 authorization did not finish. Please try connecting again.
+            </p>}
+            {user && tokensReady && <Concept2Connection key={user.id} userId={user.id}
+                connected={isConnected} busy={syncBusy || startingSyncJob} needsReconnect={needsReconnect}
+                finishedAt={syncJob?.status === 'succeeded' ? syncJob.finished_at : null} />}
 
-                {!isConnected && (
-                    <div className="bg-red-900/10 border border-red-900/30 rounded-xl p-6 flex flex-col items-center justify-center gap-4 text-center">
-                        <h3 className="text-red-200 font-medium">Connection Lost</h3>
-                        <p className="text-sm text-red-300/70 max-w-sm">Your secure token has expired or is invalid. Please reconnect to Concept2 to resume syncing.</p>
-                        <button
-                            onClick={handleC2Connect}
-                            className="bg-red-600 hover:bg-red-500 text-white font-bold py-2 px-6 rounded-lg transition-all flex items-center gap-2"
-                        >
-                            Connect Concept2 Logbook
-                        </button>
-                    </div>
-                )}
+            <div className="space-y-6 rounded-2xl border border-neutral-800 bg-neutral-900/50 p-4 sm:p-8">
+                <div>
+                    <h2 className="text-xl font-semibold text-white">Concept2 workout sync</h2>
+                    <p className="text-neutral-400 mt-1 max-w-lg">
+                        Import workouts from your Concept2 Logbook. Sync continues when you leave this page.
+                    </p>
+                </div>
 
                 {error && (
                     <div className="p-4 bg-red-500/10 border border-red-500/20 rounded-xl flex items-start gap-3 text-red-200 text-sm">
                         <AlertCircle size={18} className="shrink-0 mt-0.5" />
-                        <div>
-                            <p>{error}</p>
-                            {needsReconnect && (
-                                <button type="button" onClick={handleC2Connect} className="min-h-11 font-medium underline">
-                                    Reconnect Concept2
-                                </button>
-                            )}
-                        </div>
+                        <p>{error}</p>
                     </div>
                 )}
 

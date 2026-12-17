@@ -23,24 +23,25 @@ export default function LegacyConcept2Callback() {
             const token = response.data.access_token;
             const refreshToken = response.data.refresh_token;
             const expiresAt = new Date(Date.now() + response.data.expires_in * 1000).toISOString();
-            localStorage.setItem('concept2_token', token);
-            localStorage.setItem('concept2_refresh_token', refreshToken);
-            localStorage.setItem('concept2_expires_at', expiresAt);
-            window.dispatchEvent(new CustomEvent('concept2-token-updated'));
+            if (!token || !refreshToken) throw new Error();
             const user = await waitForConcept2User();
             if (user) {
                 const { error } = await supabase.from('user_integrations').upsert({
                     user_id: user.id, concept2_token: token, concept2_user_id: null, concept2_refresh_token: refreshToken,
                     concept2_expires_at: expiresAt,
                 }, { onConflict: 'user_id' });
-                if (error) console.error('Failed to persist Concept2 tokens to user_integrations:', error);
+                if (error) throw error;
             } else {
-                console.warn('Concept2 callback could not persist credentials before auth hydration.');
+                throw new Error();
             }
+            localStorage.setItem('concept2_token', token);
+            localStorage.setItem('concept2_refresh_token', refreshToken);
+            localStorage.setItem('concept2_expires_at', expiresAt);
+            window.dispatchEvent(new CustomEvent('concept2-token-updated'));
             window.location.href = '/sync';
         } catch {
             console.error('Legacy Concept2 token exchange failed.');
-            navigate('/login');
+            navigate('/sync', { replace: true, state: { concept2Failed: true } });
         }
     }, [navigate]);
     useEffect(() => {
@@ -48,7 +49,7 @@ export default function LegacyConcept2Callback() {
         hasRun.current = true;
         const code = searchParams.get('code');
         if (code) void exchangeToken(code);
-        else navigate('/login');
+        else navigate('/sync', { replace: true, state: { concept2Failed: true } });
     }, [exchangeToken, navigate, searchParams]);
     return <div className="flex items-center justify-center min-h-screen bg-surface-page text-content-primary">
         <div className="text-center">
