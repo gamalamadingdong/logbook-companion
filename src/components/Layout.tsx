@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core';
 import { connectConcept2 } from '../services/concept2Auth';
 import React, { useState, useEffect, useCallback } from 'react';
 import { Link, useLocation } from 'react-router-dom';
@@ -89,7 +90,7 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
     const links = [
         { path: '/', label: 'Log Dashboard', icon: Home },
         { path: '/completed-workout/new', label: 'Add completed workout', icon: Plus },
-        { path: '/pm5', label: 'Connect PM5', icon: Bluetooth },
+        ...(Capacitor.isNativePlatform() ? [{ path: '/pm5', label: 'Connect PM5', icon: Bluetooth }] : []),
         { path: '/analytics', label: 'Analysis', icon: TrendingUp },
         { path: '/sync', label: 'Sync Data', icon: Database },
         { path: '/library', label: 'Training Library', icon: Library },

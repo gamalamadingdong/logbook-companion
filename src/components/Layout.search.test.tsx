@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { Capacitor } from '@capacitor/core';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
@@ -24,6 +25,20 @@ beforeEach(() => {
 });
 afterEach(async () => { await act(async () => root.unmount()); document.body.replaceChildren(); });
 async function render() { await act(async () => root.render(<MemoryRouter><Layout><Probe /></Layout></MemoryRouter>)); }
+describe('PM5 navigation', () => {
+  it.each([false, true])('keeps Train on mobile and limits the sidebar link to native apps (native=%s)', async native => {
+    const platform = vi.spyOn(Capacitor, 'isNativePlatform').mockReturnValue(native);
+    try {
+      await render();
+      expect(document.querySelector('aside a[href="/sync"]')).not.toBeNull();
+      expect(Boolean(document.querySelector('aside a[href="/pm5"]'))).toBe(native);
+      expect(document.querySelector('[aria-label="Primary mobile navigation"] a[href="/pm5"]')?.textContent).toBe('Train');
+    } finally {
+      platform.mockRestore();
+    }
+  });
+});
+
 describe('mobile search entry', () => {
   it('opens from the mobile header and navigates without replacing the mobile shell', async () => {
     await render();
