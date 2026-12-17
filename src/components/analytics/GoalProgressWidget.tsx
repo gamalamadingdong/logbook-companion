@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useMemo } from 'react';
-import { type UserGoal, getUserGoals } from '../../services/supabase';
+import type { UserGoal } from '../../services/supabase';
 import { calculateWatts, calculatePaceFromWatts, formatPace, type PRRecord } from '../../utils/prCalculator';
 import { fetchUserPRs } from '../../utils/prDetection';
 import { Trophy, Target, Calendar, Clock, CheckCircle2 } from 'lucide-react';
@@ -8,14 +8,17 @@ import { getTotalTrainingDistanceMeters } from '../../utils/workoutDistance';
 interface GoalProgressWidgetProps {
     userId: string;
     workouts: any[];
-    initialGoals?: UserGoal[];
+    initialGoals: UserGoal[];
+    recordsLoading?: boolean;
     initialPRs?: PRRecord[];
 }
 
-export const GoalProgressWidget: React.FC<GoalProgressWidgetProps> = ({ userId, workouts, initialGoals, initialPRs }) => {
-    const [goals, setGoals] = useState<UserGoal[]>(initialGoals || []);
-    const [prs, setPrs] = useState<PRRecord[]>(initialPRs || []);
-    const [loading, setLoading] = useState(!initialGoals);
+export const GoalProgressWidget: React.FC<GoalProgressWidgetProps> = ({
+    userId, workouts, initialGoals: goals, initialPRs, recordsLoading,
+}) => {
+    const [fetched, setFetched] = useState<{ userId: string; records: PRRecord[] }>();
+    const needsRecords = !initialPRs && goals.some(goal => goal.type === 'benchmark_goal');
+    const prs = initialPRs ?? (fetched?.userId === userId ? fetched.records : undefined);
 
     // Get current week's workouts
     const currentWeekWorkouts = useMemo(() => {
@@ -38,26 +41,14 @@ export const GoalProgressWidget: React.FC<GoalProgressWidgetProps> = ({ userId, 
     }, [currentWeekWorkouts]);
 
     useEffect(() => {
-        const load = async () => {
-            if (userId === 'guest_user_123') return; // Handled by parent
-            setLoading(true);
-            try {
-                const [g, p] = await Promise.all([
-                    getUserGoals(userId),
-                    fetchUserPRs(userId)
-                ]);
-                setGoals(g.filter(x => x.is_active));
-                setPrs(p);
-            } catch (e) {
-                console.error(e);
-            } finally {
-                setLoading(false);
-            }
-        };
-        load();
-    }, [userId]);
+        if (!needsRecords || userId === 'guest_user_123') return;
+        const controller = new AbortController();
+        void fetchUserPRs(userId, controller.signal).then(records => {
+            if (!controller.signal.aborted) setFetched({ userId, records });
+        });
+        return () => controller.abort();
+    }, [needsRecords, userId]);
 
-    if (loading) return <div className="animate-pulse h-24 bg-neutral-900/50 rounded-xl mb-6" />;
     if (goals.length === 0) return null;
 
     return (
@@ -109,6 +100,7 @@ export const GoalProgressWidget: React.FC<GoalProgressWidgetProps> = ({ userId, 
                 else if (goal.type === 'benchmark_goal') {
                     // Target is WATTS
                     // Current is Best Watts for this distance/key
+                    if (recordsLoading || !prs) return <div key={goal.id} className="animate-pulse h-24 bg-neutral-900/50 rounded-xl" aria-label="Loading benchmark" />;
                     const pr = prs.find(p =>
                         p.label === goal.metric_key ||
                         p.shortLabel === goal.metric_key ||

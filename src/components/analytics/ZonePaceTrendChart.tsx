@@ -260,7 +260,7 @@ export const ZonePaceTrendChart: React.FC<Props> = ({ workouts, baselineWatts })
                     </div>
                 ) : (
                     <div role="img" aria-label="Pace trend over time chart" className="h-full">
-                    <ResponsiveContainer width="100%" height="100%">
+                    <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 0, height: 300 }}>
                         <LineChart
                             margin={{ top: 10, right: 30, left: 10, bottom: 20 }}
                             onMouseDown={(e: any) => e && setRefAreaLeft(e.activeLabel)}

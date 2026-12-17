@@ -155,7 +155,7 @@ export const WkgProgressChart: React.FC<WkgProgressChartProps> = ({ workouts, we
 
       {/* Chart */}
       <div role="img" aria-label="Watts per kilogram progress chart" className="h-[300px]">
-        <ResponsiveContainer width="100%" height="100%">
+        <ResponsiveContainer width="100%" height={300}>
           <AreaChart data={dataPoints} margin={{ top: 10, right: 30, left: 10, bottom: 20 }}>
             <defs>
               <linearGradient id="wkgFill" x1="0" y1="0" x2="0" y2="1">

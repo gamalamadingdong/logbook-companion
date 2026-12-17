@@ -394,7 +394,7 @@ export const PowerProfileTab: React.FC<PowerProfileTabProps> = ({ baselineWatts 
                         Power Curve
                     </h3>
                     <div className="h-72" role="img" aria-label="Power curve over distance chart">
-                        <ResponsiveContainer width="100%" height="100%">
+                        <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 0, height: 288 }}>
                             <AreaChart data={chartData} margin={{ top: 5, right: 20, bottom: 5, left: 10 }}>
                                 <CartesianGrid strokeDasharray="3 3" stroke="#262626" />
                                 <XAxis
@@ -471,7 +471,7 @@ export const PowerProfileTab: React.FC<PowerProfileTabProps> = ({ baselineWatts 
                             Strengths & Weaknesses
                         </h3>
                         <div className="h-72" role="img" aria-label="Power profile radar chart">
-                            <ResponsiveContainer width="100%" height="100%">
+                            <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 0, height: 288 }}>
                                 <RadarChart data={radarData} cx="50%" cy="50%" outerRadius="70%">
                                     <PolarGrid stroke="#262626" />
                                     <PolarAngleAxis
@@ -522,7 +522,7 @@ export const PowerProfileTab: React.FC<PowerProfileTabProps> = ({ baselineWatts 
                             Deviation from Expected
                         </h3>
                         <div className="h-72" role="img" aria-label="Strength and weakness deviation chart">
-                            <ResponsiveContainer width="100%" height="100%">
+                            <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 0, height: 288 }}>
                                 <BarChart
                                     data={deviationData}
                                     layout="vertical"

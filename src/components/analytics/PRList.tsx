@@ -1,39 +1,20 @@
 
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Trophy, Calendar, Timer, Zap, Gauge } from 'lucide-react';
-import { fetchUserPRs, formatTime, formatPace, formatWatts, calculateWatts } from '../../utils/prDetection';
+import { formatTime, formatPace, formatWatts, calculateWatts } from '../../utils/prDetection';
 import type { PRRecord } from '../../utils/prDetection';
 
 import { useAuth } from '../../hooks/useAuth';
 
 interface PRListProps {
-    userId: string;
+    prs: PRRecord[];
 }
 
 type Unit = 'pace' | 'time' | 'watts';
 
-export const PRList: React.FC<PRListProps> = ({ userId }) => {
+export const PRList: React.FC<PRListProps> = ({ prs }) => {
     const { profile } = useAuth();
-    const [prs, setPrs] = useState<PRRecord[]>([]);
-    const [loading, setLoading] = useState(true);
     const [unit, setUnit] = useState<Unit>('pace');
-
-    useEffect(() => {
-        const load = async () => {
-            if (!userId) return;
-            setLoading(true);
-            const data = await fetchUserPRs(userId);
-            setPrs(data);
-            setLoading(false);
-        };
-        load();
-    }, [userId]);
-
-    if (loading) return (
-        <div className="bg-neutral-900/30 border border-neutral-800 rounded-2xl p-6 min-h-[200px] flex items-center justify-center animate-pulse">
-            <div className="h-4 w-32 bg-neutral-800 rounded"></div>
-        </div>
-    );
 
     if (prs.length === 0) return null;
 

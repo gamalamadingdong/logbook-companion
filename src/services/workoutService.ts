@@ -632,26 +632,27 @@ export const workoutService = {
     getAggregatedPowerBuckets: async (workoutIds: string[]): Promise<Record<string, number>> => {
         if (workoutIds.length === 0) return {};
 
-        const { data, error } = await supabase
-            .from('workout_power_distribution')
-            .select('buckets')
-            .in('workout_id', workoutIds);
-
-        if (error) {
-            console.error('Error fetching aggregated buckets:', error);
-            return {};
-        }
-
-        // Merge all buckets
+        // Bound the length of the PostgREST URL even for all-time charts.
         const aggregated: Record<string, number> = {};
-        data.forEach(row => {
-            if (row.buckets) {
-                Object.entries(row.buckets).forEach(([watts, seconds]) => {
-                    aggregated[watts] = (aggregated[watts] || 0) + (seconds as number);
-                });
-            }
-        });
+        const batchSize = 100;
+        for (let start = 0; start < workoutIds.length; start += batchSize) {
+            const { data, error } = await supabase
+                .from('workout_power_distribution')
+                .select('buckets')
+                .in('workout_id', workoutIds.slice(start, start + batchSize));
 
+            if (error) {
+                console.error('Error fetching aggregated buckets:', error);
+                return {};
+            }
+
+            for (const row of data) {
+                if (!row.buckets) continue;
+                for (const [watts, seconds] of Object.entries(row.buckets)) {
+                    aggregated[watts] = (aggregated[watts] || 0) + (seconds as number);
+                }
+            }
+        }
         return aggregated;
     },
 

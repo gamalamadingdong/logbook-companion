@@ -145,7 +145,7 @@ export const SplitVarianceChart: React.FC<SplitVarianceChartProps> = ({ workouts
 
       {/* Chart */}
       <div role="img" aria-label="Split variance chart showing pacing consistency" className="h-[300px]">
-        <ResponsiveContainer width="100%" height="100%">
+        <ResponsiveContainer width="100%" height={300}>
           <ComposedChart data={dataPoints} margin={{ top: 10, right: 30, left: 10, bottom: 20 }}>
             <XAxis
               dataKey="date"
