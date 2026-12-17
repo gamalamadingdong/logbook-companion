@@ -61,18 +61,18 @@ function ContentSearch({onClose}: {onClose: () => void}) {
         ...(team ? [{label:'My team',href:'/team'}] : []),
     ].filter(item => !hasQuery || normalizeSearchText(item.label).includes(normalizeSearchText(scope.query)));
     return (
-        <Modal open onClose={onClose} title="Search your training" size="xl" placement="mobile-sheet" className="!p-0">
-            <Command shouldFilter={false} loop label="Search your training" className="overflow-hidden">
-                <div className="flex items-center gap-3 px-4 border-b border-border">
+        <Modal open onClose={onClose} title="Search your training" size="xl" placement="mobile-sheet" fitVisualViewport className="!p-0" bodyClassName="flex flex-col !overflow-hidden !p-0">
+            <Command shouldFilter={false} loop label="Search your training" className="flex min-h-0 flex-col overflow-hidden">
+                <div className="flex shrink-0 items-center gap-3 px-4 border-b border-border">
                     <Search size={20} className="shrink-0 text-content-muted" aria-hidden="true" />
                     <Command.Input maxLength={200} ref={input} value={query} onValueChange={setQuery} aria-label="Search workouts, training blocks, templates and your active team"
-                        placeholder="Search workouts, plans, templates…" className="w-full min-h-12 py-3 bg-transparent text-base text-content-primary placeholder:text-content-muted outline-none" />
-                    {query && <Button variant="ghost" size="sm" onClick={() => setQuery('')} aria-label="Clear search" className="min-h-11">Clear</Button>}
+                        placeholder="Search workouts, plans, templates…" className="min-w-0 flex-1 w-full min-h-12 py-3 bg-transparent text-base text-content-primary placeholder:text-content-muted outline-none" />
+                    {query && <Button variant="ghost" size="sm" onClick={() => setQuery('')} aria-label="Clear search" className="min-h-11 shrink-0">Clear</Button>}
                 </div>
                 <p className="px-4 py-2 text-xs text-content-muted border-b border-border">
                     Your workouts, enrolled blocks and accessible templates{team ? ` · Team: ${team.name}` : isLoadingTeam ? ' · Loading team…' : ''}
                 </p>
-                <Command.List aria-label="Search results" className="max-h-[55dvh] sm:max-h-[60dvh] overflow-y-auto p-2">
+                <Command.List aria-label="Search results" className="min-h-0 flex-1 max-h-[55dvh] sm:max-h-[60dvh] overflow-y-auto overscroll-contain p-2">
                     {!hasQuery && <p className="px-3 py-4 text-sm text-content-muted">Search by workout name or notation, block session, template, or team item.</p>}
                     {hasQuery && !scope.userId && <EmptyState title="Sign in to search your training" />}
                     {hasQuery && scope.userId && visibleGroups.map(group => {
@@ -92,8 +92,8 @@ function ContentSearch({onClose}: {onClose: () => void}) {
                         {shortcuts.map(item => <Command.Item key={item.href} value={`page:${item.href}`} onSelect={() => go(item.href)} className="px-3 min-h-11 flex items-center rounded-lg text-sm text-content-secondary cursor-pointer data-[selected=true]:bg-surface-secondary data-[selected=true]:text-content-primary">{item.label}</Command.Item>)}
                     </Command.Group>}
                 </Command.List>
-                <div className="px-4 py-2 border-t border-border text-xs text-content-muted" role="status" aria-live="polite">
-                    {loading ? 'Searching your training…' : hasQuery ? `${results.length} content results` : '↑ ↓ to move · Enter to open · Esc to close'}
+                <div className="shrink-0 px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] border-t border-border text-xs text-content-muted" role="status" aria-live="polite">
+                    {loading ? 'Searching your training…' : hasQuery ? `${results.length} content results` : <><span className="sm:hidden">Tap a result to open it</span><span className="hidden sm:inline">↑ ↓ to move · Enter to open · Esc to close</span></>}
                 </div>
             </Command>
         </Modal>

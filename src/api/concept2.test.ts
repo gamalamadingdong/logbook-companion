@@ -2,11 +2,14 @@ import axios, { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const persistence = vi.hoisted(() => ({ getUser: vi.fn(), from: vi.fn() }));
+vi.mock('../services/concept2Environment', () => ({ requireProductionConcept2: () => {} }));
+vi.mock('./concept2LegacyCredentials', () => ({ legacyConcept2Credentials: () => ({ clientId: 'client-id', clientSecret: 'client-secret' }) }));
+
 vi.mock('../services/supabase', () => ({
     supabase: { auth: { getUser: persistence.getUser }, from: persistence.from },
 }));
 
-import { concept2Client, getProfile } from './concept2';
+import { concept2Client, getProfile } from './concept2Legacy';
 
 const values = new Map<string, string>();
 const events: string[] = [];

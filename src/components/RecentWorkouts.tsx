@@ -1,15 +1,20 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Bike, Snowflake, Waves, ChevronLeft, ChevronRight, Search, Loader2, X } from 'lucide-react';
+import clsx from 'clsx';
+import { twMerge } from 'tailwind-merge';
+import { Activity, Bike, Footprints, Snowflake, Waves, ChevronLeft, ChevronRight, Search, Loader2, X } from 'lucide-react';
 import { workoutService } from '../services/workoutService';
 import { getPersonalRecords } from '../services/personalRecordService';
 import { Button } from './ui/Button';
 import { Badge } from './ui/Badge';
+import { formatCompletedDuration } from '../utils/completedWorkoutEntry';
+import { measuredManualWork } from '../utils/completedWorkoutMetrics';
 
 interface RecentWorkoutSummary {
     id: number | string;
     date: string;
     distance: number;
+    totalDistance?: number;
     durationSeconds?: number | null;
     time_formatted?: string | null;
     time?: number | null;
@@ -17,6 +22,7 @@ interface RecentWorkoutSummary {
     name: string;
     manual_rwn?: string | null;
     db_id?: string | null;
+    raw_data?: unknown;
 }
 
 interface RecentWorkoutsProps {
@@ -36,10 +42,25 @@ interface WorkoutSearchControllerOptions {
     clearTimeout: (handle: number) => void;
 }
 
+const manualResult = (workout: RecentWorkoutSummary): Record<string, unknown> | null => {
+    const raw = workout.raw_data;
+    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
+    const record = raw as Record<string, unknown>;
+    if (record.source !== 'general_manual_entry') return null;
+    const result = record.completed_result;
+    return typeof result === 'object' && result !== null && !Array.isArray(result)
+        ? result as Record<string, unknown> : null;
+};
+
+const workoutLink = (workout: RecentWorkoutSummary): string => manualResult(workout) && workout.db_id
+    ? '/completed-workout/' + workout.db_id
+    : '/workout/' + (workout.id || workout.db_id);
+
 type ActivityCategory = 'All' | string;
 
 interface VisibleWorkoutTotalsInput {
     distance?: unknown;
+    totalDistance?: unknown;
     time?: unknown;
 }
 
@@ -87,6 +108,49 @@ export const formatAveragePace = (distanceMeters?: number | null, durationSecond
     return `${minutes}:${seconds}/500m`;
 };
 
+export const formatWorkoutDistance = (workout: Pick<RecentWorkoutSummary, 'distance' | 'totalDistance'>): string => {
+    const workDistance = Number.isFinite(workout.distance) ? workout.distance : 0;
+    const totalDistance = typeof workout.totalDistance === 'number' && Number.isFinite(workout.totalDistance)
+        ? workout.totalDistance
+        : workDistance;
+    return totalDistance > workDistance
+        ? `${workDistance}m work · ${totalDistance}m total`
+        : `${workDistance}m`;
+};
+
+const workoutTimeLabel = (workout: RecentWorkoutSummary): string => manualResult(workout) && typeof workout.durationSeconds === 'number'
+    ? formatCompletedDuration(workout.durationSeconds)
+    : workout.time_formatted || (workout.time ? (workout.time / 10).toFixed(1) + 's' : '-');
+
+/**
+ * Whether the workout's name already says what the distance line would say.
+ *
+ * Most logged pieces are named after their distance, so showing both repeats
+ * the same value twice in a row that has little space to spare. Structured
+ * workouts differ — `8x500m/3:30r` against `4000m work · 8012m total` — and
+ * there the distance is worth its line.
+ */
+export const nameRepeatsDistance = (workout: RecentWorkoutSummary): boolean => {
+    const name = (workout.name ?? '').trim().toLowerCase();
+    if (!name) return true;
+    return name === formatWorkoutDistance(workout).trim().toLowerCase();
+};
+
+export const formatWorkoutPace = (workout: RecentWorkoutSummary): string => {
+    const activity = manualResult(workout)?.activity;
+    if (activity === 'other') return '–';
+    const distanceUnit = activity === 'run' || activity === 'bike_erg' ? 1000 : 500;
+    const measured = measuredManualWork(workout.raw_data);
+    const distance = measured?.distanceMeters ?? workout.distance;
+    const duration = measured?.durationSeconds ?? workout.durationSeconds;
+    if (distanceUnit === 500) return formatAveragePace(distance, duration);
+    if (!Number.isFinite(distance) || distance <= 0 || typeof duration !== 'number' || !Number.isFinite(duration) || duration <= 0) return '–';
+    const paceTenths = Math.round(duration / distance * distanceUnit * 10);
+    const minutes = Math.floor(paceTenths / 600);
+    const seconds = ((paceTenths % 600) / 10).toFixed(1).padStart(4, '0');
+    return `${minutes}:${seconds}/km`;
+};
+
 const getLocalCalendarDay = (date: Date): number => Date.UTC(
     date.getFullYear(),
     date.getMonth(),
@@ -111,9 +175,11 @@ export const calculateVisibleWorkoutTotals = (
 ): VisibleWorkoutTotals => visibleWorkouts.reduce<VisibleWorkoutTotals>((totals, workout) => ({
     count: totals.count + 1,
     distance: totals.distance + (
-        typeof workout.distance === 'number' && Number.isFinite(workout.distance)
-            ? workout.distance
-            : 0
+        typeof workout.totalDistance === 'number' && Number.isFinite(workout.totalDistance)
+            ? workout.totalDistance
+            : typeof workout.distance === 'number' && Number.isFinite(workout.distance)
+                ? workout.distance
+                : 0
     ),
     duration: totals.duration + (
         typeof workout.time === 'number' && Number.isFinite(workout.time)
@@ -324,10 +390,18 @@ export const RecentWorkouts: React.FC<RecentWorkoutsProps> = ({
         const t = type.toLowerCase();
         if (t.includes('bike')) return <Bike size={16} className="text-amber-400" />;
         if (t.includes('ski')) return <Snowflake size={16} className="text-cyan-400" />;
+        if (t === 'run') return <Footprints size={16} className="text-accent-primary" />;
+        if (t === 'other') return <Activity size={16} className="text-content-secondary" />;
         return <Waves size={16} className="text-emerald-400" />;
     };
 
-    const formatMachineType = (type: string) => {
+    const formatMachineType = (workout: RecentWorkoutSummary) => {
+        const manual = manualResult(workout);
+        if (manual) {
+            const labels: Record<string, string> = { indoor_row: 'Indoor row', ski_erg: 'Ski erg', bike_erg: 'Bike erg', run: 'Run' };
+            return manual.activity === 'other' ? String(manual.activityName || 'Other activity') : labels[String(manual.activity)] || 'Workout';
+        }
+        const type = workout.type ?? '';
         // Concept2 returns "rower", "bike", "skierg"
         if (type === 'rower') return 'RowErg';
         if (type === 'bike') return 'BikeErg';
@@ -411,49 +485,55 @@ export const RecentWorkouts: React.FC<RecentWorkoutsProps> = ({
                 </p>
             )}
 
-            <div className="space-y-3 md:hidden">
-                {visibleWorkouts.map((workout) => (
-                    <article
-                        key={workout.id || workout.db_id}
-                        className="rounded-xl border border-border bg-surface-secondary p-4"
-                    >
-                        <div className="flex items-start justify-between gap-3">
-                            <div>
-                                <p className="text-sm font-medium text-content-primary">
-                                    {new Date(workout.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
-                                </p>
-                                <span className="text-xs text-content-muted">
-                                    {formatRelativeWorkoutDay(workout.date)}
-                                </span>
-                                <div className="mt-1 flex items-center gap-2">
-                                    <p className="text-sm text-content-secondary">{workout.name}</p>
+            <div className="overflow-hidden rounded-xl border border-border md:hidden">
+                {visibleWorkouts.map((workout, index) => {
+                    const isManual = workoutLink(workout).startsWith('/completed-workout/');
+                    const machine = formatMachineType(workout);
+                    const showDistanceLine = !nameRepeatsDistance(workout);
+                    return (
+                        <Link
+                            key={workout.id || workout.db_id}
+                            to={workoutLink(workout)}
+                            aria-label={`${isManual ? 'View' : 'Analyze'} ${workout.name}`}
+                            className={twMerge(clsx(
+                                'flex min-h-11 items-center gap-3 px-4 py-3 transition-colors active:bg-surface-secondary',
+                                index > 0 && 'border-t border-border',
+                            ))}
+                        >
+                            <div className="min-w-0 flex-1">
+                                <div className="flex items-baseline gap-2">
+                                    <span className="text-xs text-content-muted">
+                                        {new Date(workout.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                                    </span>
+                                    <span className="truncate text-xs text-content-muted">
+                                        {formatRelativeWorkoutDay(workout.date)}
+                                    </span>
+                                    {machine !== 'RowErg' && (
+                                        <span className="truncate text-xs text-content-muted">· {machine}</span>
+                                    )}
+                                </div>
+
+                                <div className="mt-0.5 flex items-center gap-2">
+                                    <p className="truncate text-sm font-medium text-content-primary">{workout.name}</p>
                                     {isPersonalRecordWorkout(workout) && <Badge variant="success" size="sm">PR</Badge>}
                                 </div>
-                                <p className="mt-1 text-xs text-content-secondary">
-                                    {workout.manual_rwn ? `RWN: ${workout.manual_rwn}` : formatMachineType(workout.type ?? '')}
+
+                                {showDistanceLine && (
+                                    <p className="mt-0.5 truncate text-xs text-content-secondary">
+                                        {formatWorkoutDistance(workout)}
+                                    </p>
+                                )}
+
+                                <p className="mt-1 flex items-baseline gap-2 font-mono text-sm">
+                                    <span className="text-accent-primary">{workoutTimeLabel(workout)}</span>
+                                    <span className="text-content-secondary">{formatWorkoutPace(workout)}</span>
                                 </p>
                             </div>
-                            <Link
-                                to={`/workout/${workout.id || workout.db_id}`}
-                                className="inline-flex min-h-11 shrink-0 items-center rounded-full border border-accent-coaching bg-accent-coaching-surface px-3 text-xs font-medium text-accent-coaching transition-colors hover:border-accent-coaching-hover hover:bg-accent-coaching hover:text-content-primary"
-                            >
-                                Analyze
-                            </Link>
-                        </div>
-                        <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-border pt-3 text-sm">
-                            <div>
-                                <dt className="text-xs text-content-secondary">Distance</dt>
-                                <dd className="mt-1 font-mono text-base text-content-primary">{workout.distance}m</dd>
-                            </div>
-                            <div>
-                                <dt className="text-xs text-content-secondary">Time</dt>
-                                <dd className="mt-1 font-mono font-medium text-accent-primary">
-                                    {workout.time_formatted || (workout.time ? (workout.time / 10).toFixed(1) + 's' : '-')}
-                                </dd>
-                            </div>
-                        </dl>
-                    </article>
-                ))}
+
+                            <ChevronRight size={18} aria-hidden="true" className="shrink-0 text-content-muted" />
+                        </Link>
+                    );
+                })}
             </div>
 
             <div className="hidden md:block">
@@ -480,12 +560,12 @@ export const RecentWorkouts: React.FC<RecentWorkoutsProps> = ({
                                         {formatRelativeWorkoutDay(workout.date)}
                                     </span>
                                 </td>
-                                <td className="py-4 font-mono text-white text-base">{workout.distance}m</td>
+                                <td className="py-4 font-mono text-white text-base">{formatWorkoutDistance(workout)}</td>
                                 <td className="py-4 font-mono text-emerald-400 font-medium">
-                                    {workout.time_formatted || (workout.time ? (workout.time / 10).toFixed(1) + 's' : '-')}
+                                    {workoutTimeLabel(workout)}
                                 </td>
                                 <td className="py-4 font-mono text-content-secondary font-medium whitespace-nowrap">
-                                    {formatAveragePace(workout.distance, workout.durationSeconds)}
+                                    {formatWorkoutPace(workout)}
                                 </td>
                                 <td className="py-4">
                                     <div className="flex items-center gap-3">
@@ -498,17 +578,18 @@ export const RecentWorkouts: React.FC<RecentWorkoutsProps> = ({
                                                 {isPersonalRecordWorkout(workout) && <Badge variant="success" size="sm">PR</Badge>}
                                             </div>
                                             <div className="text-xs text-neutral-500">
-                                                {workout.manual_rwn ? `RWN: ${workout.manual_rwn}` : formatMachineType(workout.type ?? '')}
+                                                {workout.manual_rwn ? `RWN: ${workout.manual_rwn}` : formatMachineType(workout)}
                                             </div>
                                         </div>
                                     </div>
                                 </td>
                                 <td className="py-4 pr-4 text-right">
                                     <Link
-                                        to={`/workout/${workout.id || workout.db_id}`}
-                                        className="text-indigo-400 hover:text-white text-xs font-medium px-3 py-1.5 rounded-full bg-indigo-500/10 border border-indigo-500/20 hover:bg-indigo-500 hover:border-indigo-500 transition-all inline-block"
+                                        to={workoutLink(workout)}
+                                        className="inline-flex items-center gap-1 rounded-md px-2 py-1.5 text-xs font-medium text-content-muted transition-colors group-hover:text-accent-primary focus:outline-none focus:ring-2 focus:ring-focus"
                                     >
-                                        Analyze
+                                        {workoutLink(workout).startsWith('/completed-workout/') ? 'View' : 'Analyze'}
+                                        <ChevronRight size={14} aria-hidden="true" />
                                     </Link>
                                 </td>
                             </tr>

@@ -4,11 +4,15 @@ import { AuthProvider } from './auth/AuthContext';
 import { useAuth } from './hooks/useAuth';
 import { ThemeProvider, useTheme } from './hooks/useTheme';
 import { CoachingProvider } from './contexts/CoachingContext';
+import { PM5Provider } from './contexts/PM5Context';
 
 import { Layout } from './components/Layout';
 import { AutoSync } from './components/AutoSync';
+import { legacyConcept2Enabled } from './services/concept2Environment';
 import { NotificationProvider } from './components/NotificationProvider';
 import { Toaster } from 'sonner';
+import { NativeAppBridge } from './components/NativeAppBridge';
+import { NativeUpdateBridge } from './components/NativeUpdateBridge';
 
 const lazyNamed = (
   loader: () => Promise<Record<string, unknown>>,
@@ -26,11 +30,16 @@ const Callback = lazyNamed(() => import('./pages/Callback'), 'Callback');
 const PublicAssignmentResultsShare = lazyNamed(() => import('./pages/PublicAssignmentResultsShare'), 'PublicAssignmentResultsShare');
 const PublicTeamLeaderboardShare = lazyNamed(() => import('./pages/PublicTeamLeaderboardShare'), 'PublicTeamLeaderboardShare');
 const About = lazyNamed(() => import('./pages/About'), 'About');
+const Privacy = lazyNamed(() => import('./pages/Privacy'), 'Privacy');
 const Dashboard = lazyNamed(() => import('./pages/Dashboard'), 'Dashboard');
 const Sync = lazyNamed(() => import('./pages/Sync'), 'Sync');
 const Analytics = lazyNamed(() => import('./pages/Analytics'), 'Analytics');
 const WorkoutDetail = lazyNamed(() => import('./pages/WorkoutDetail'), 'WorkoutDetail');
+const CompletedWorkoutEntry = lazyNamed(() => import('./pages/CompletedWorkoutEntry'), 'CompletedWorkoutEntry');
+const CompletedWorkoutEntryDetail = lazyNamed(() => import('./pages/CompletedWorkoutEntryDetail'), 'CompletedWorkoutEntryDetail');
+const PM5Connection = lazyNamed(() => import('./pages/PM5Connection'), 'PM5Connection');
 const Preferences = lazyNamed(() => import('./pages/Preferences'), 'Preferences');
+const Diagnostics = lazyNamed(() => import('./pages/Diagnostics'), 'Diagnostics');
 const WorkoutHistory = lazyNamed(() => import('./pages/WorkoutHistory'), 'WorkoutHistory');
 const WorkoutComparison = lazyNamed(() => import('./pages/WorkoutComparison'), 'WorkoutComparison');
 const Feedback = lazyNamed(() => import('./pages/Feedback'), 'Feedback');
@@ -155,6 +164,9 @@ const AppContent: React.FC = () => {
         <>
             <Toaster position="top-center" richColors theme={resolvedTheme} toastOptions={{ style: { marginTop: '0.5rem' } }} />
             <BrowserRouter>
+              <NativeAppBridge />
+              <PM5Provider>
+              <NativeUpdateBridge />
               <CoachingProvider>
                 <Suspense fallback={<RouteLoadingScreen />}><Routes>
           <Route path="/login" element={<Login />} />
@@ -166,6 +178,7 @@ const AppContent: React.FC = () => {
           <Route path="/share/assignment-results/:shareToken" element={<PublicAssignmentResultsShare />} />
           <Route path="/share/team-leaderboard/:shareToken" element={<PublicTeamLeaderboardShare />} />
           <Route path="/about" element={<About />} />
+          <Route path="/privacy" element={<Privacy />} />
           <Route
             path="/"
             element={
@@ -198,6 +211,10 @@ const AppContent: React.FC = () => {
               </ProtectedRoute>
             }
           />
+          <Route path="/completed-workout/new" element={<ProtectedRoute><CompletedWorkoutEntry /></ProtectedRoute>} />
+          <Route path="/completed-workout/:id/edit" element={<ProtectedRoute><CompletedWorkoutEntry /></ProtectedRoute>} />
+          <Route path="/completed-workout/:id" element={<ProtectedRoute><CompletedWorkoutEntryDetail /></ProtectedRoute>} />
+          <Route path="/pm5" element={<ProtectedRoute><PM5Connection /></ProtectedRoute>} />
           <Route
             path="/preferences"
             element={
@@ -206,6 +223,7 @@ const AppContent: React.FC = () => {
               </ProtectedRoute>
             }
           />
+          <Route path="/diagnostics" element={<ProtectedRoute><Diagnostics /></ProtectedRoute>} />
           <Route
             path="/history/:name"
             element={
@@ -488,6 +506,7 @@ const AppContent: React.FC = () => {
           />
         </Routes></Suspense>
               </CoachingProvider>
+              </PM5Provider>
       </BrowserRouter>
     </>
     );
@@ -498,7 +517,7 @@ function App() {
         <AuthProvider>
             <ThemeProvider>
                 <NotificationProvider>
-                    <AutoSync><AppContent /></AutoSync>
+                    {legacyConcept2Enabled ? <AutoSync><AppContent /></AutoSync> : <AppContent />}
                 </NotificationProvider>
             </ThemeProvider>
         </AuthProvider >

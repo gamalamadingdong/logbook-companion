@@ -1,4 +1,5 @@
 import { supabase } from './supabase'
+import { requireProductionConcept2 } from './concept2Environment'
 
 export type C2SyncJobStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'canceled'
 export type C2SyncJobItemStatus =
@@ -68,6 +69,7 @@ export async function hasC2SyncConnection(userId: string) {
 }
 
 export async function startC2SyncJob(userId: string, options: StartC2SyncJobOptions = {}) {
+    requireProductionConcept2();
     const { data: { session }, error: sessionError } = await supabase.auth.getSession()
     if (sessionError) throw sessionError
     if (session?.user.id !== userId) throw new Error('Your session changed. Sign in to sync Concept2.')

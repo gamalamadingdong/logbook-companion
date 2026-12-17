@@ -20,6 +20,19 @@
 -   Workout detail responses expose `db_id` for the LC `workout_logs` UUID while preserving Concept2 `id`. Link/unlink operations use `db_id`; routes may contain either identifier, resolved once by `getWorkoutDetail`.
 -   `supabase/functions/_shared/concept2-workout-naming.ts` provides the continuous naming rule shared by client and sync worker. Manual RWN retains priority; name maintenance must update signatures consistently and preserve custom notes.
 
+## Native Authentication
+- Native sessions/PKCE state use `nativeAuthStorage.ts` (device-local secure storage, no plaintext fallback); browser storage remains unchanged.
+- `NativeAppBridge` owns native URL/lifecycle events. Explicit callback components own one-time code exchange; never log callback queries or accept provider tokens in native links.
+- Native Concept2 development auth retains an owner-bound pending state before opening the system browser. The HTTPS callback returns only the one-use code/state to the fixed app route; server-side state consumption and credential fencing remain authoritative.
+- `npm run mobile:build` is required for native assets; ordinary production web builds still select legacy auth pending a separate cutover. See the mobile-delivery rollout checklist before enabling native origins.
+
+## Staging Diagnostics
+- Staging/mobile builds expose `/diagnostics`; production legacy-web builds hide it from navigation.
+- Diagnostics keep a bounded device-local ring buffer. Persist codes, durations, HTTP status, method, and URL pathname only—never query strings, tokens, user/device IDs, request bodies, or raw provider errors.
+- Supabase requests record only failures and requests taking at least one second. Training Block emits `TB_LOAD_SLOW` after four seconds and `TB_READY` when interactive.
+- OTA diagnostics distinguish built-in versus OTA bundle, JS build SHA/mode, native/plugin versions, pending/downloaded bundle state, and the server's classified update result.
+- In beta, `onlyDownload` updates are installed explicitly from Diagnostics with `CapacitorUpdater.set()` after PM5/capture safety checks. Do not queue `next()` from an iOS background callback; asynchronous bridge work can be suspended before it completes.
+
 ## Design Patterns
 -   **External APIs**: Clients for external services (Concept2, Google Sheets) reside in `src/api/`.
 -   **Internal Services**: Business logic and database interactions (Supabase, Workout management) reside in `src/services/`.
@@ -59,6 +72,7 @@
 
 ## Content Search
 - `src/search/` owns typed result groups, literal/multi-term filtering, ranking, async cancellation, owner-bound queries, and active-team queries. The sidebar palette uses cmdk inside the shared Modal; a mobile header button opens the same dialog.
+- Mobile search closes the navigation/account sheets before opening. Its shared Modal opts into `fitVisualViewport` so software-keyboard resize/scroll events constrain the phone sheet; only the result list scrolls, with the input and safe-area footer outside it. Other dialogs retain their existing viewport behavior.
 - Never reuse results across query/user/team keys. Group failures remain independent. Queries are bounded and return a refinement hint when truncated.
 - Shared team workouts are distinct from personally owned daily assignments: coach fanout can leave `daily_workout_assignments.user_id` null. Search uses permitted shared group rows and labels them as team workouts, with owner-specific rows taking precedence.
 - `/training-block?enrollment=...&date=...&session=...` validates ownership and selects a planned session without activation writes. `/library/strength-mobility?template=...` reveals the selected support template. Member `/team/search/:kind/:id` loaders repeat owner/team/org restrictions.

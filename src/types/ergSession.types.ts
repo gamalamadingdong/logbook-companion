@@ -14,10 +14,12 @@
  *
  * DATA FLOW:
  * 1. Coach creates session in LC → sets erg_sessions.active_workout (ActiveWorkoutSpec)
- * 2. Athletes join in EL → read active_workout → program PM5 via CSAFE
- * 3. Athletes row → EL buffers strokes locally (IndexedDB)
- * 4. Session ends → EL uploads to workout_logs with ErgLinkUploadMeta in raw_data
- * 5. LC reconciliation picks up the upload (source: 'erg_link_live', Silver priority)
+ * 2. LC lowers RWN/WorkoutStructure into an ActiveWorkoutSpec; the mobile PM5
+ *    delivery/acknowledgement service remains the next implementation slice.
+ * 3. PM5 capture preserves a versioned evidence envelope in browser IndexedDB
+ *    or mobile SQLite behind one CaptureStore contract.
+ * 4. The device retries by capture ID until LC acknowledges an owned workout UUID.
+ * 5. LC remains the training record and sole Concept2 API client.
  *
  * VERSIONING: Field `_v` on ActiveWorkoutSpec. EL must handle missing fields gracefully.
  */
@@ -37,6 +39,13 @@
 export interface ActiveWorkoutSpec {
   /** Schema version — increment when adding breaking fields */
   _v: 1;
+
+  /** Stable idempotency key for one PM5 programming request. */
+  programming_request_id?: string;
+  programming_requested_at?: string;
+  source_rwn?: string;
+  lowering_mode?: 'exact' | 'prompt_only';
+  lowering_notes?: string[];
 
   // ─── PM5 Programming ─────────────────────────────────────────────────────
 
@@ -93,6 +102,23 @@ export interface ActiveWorkoutSpec {
   title?: string | null;
 }
 
+export type PM5ProgrammingStatus =
+  | 'received'
+  | 'programmed'
+  | 'rejected'
+  | 'not_ready'
+  | 'unsupported'
+  | 'transport_error';
+
+export interface PM5ProgrammingReceiptV1 {
+  _v: 1;
+  request_id: string;
+  status: PM5ProgrammingStatus;
+  received_at: string;
+  completed_at?: string;
+  error?: string;
+}
+
 /** A single interval step within a variable_interval workout */
 export interface ActiveWorkoutInterval {
   /** Whether this step is work or rest */
@@ -111,6 +137,8 @@ export interface ActiveWorkoutInterval {
 /**
  * The shape of `workout_logs.raw_data` when `source = 'erg_link_live'`.
  * LC reads this to extract stroke data, session context, and reconciliation keys.
+ *
+ * @deprecated Transitional legacy upload. New capture ingestion uses the shared PM5CompletedCapture contract.
  */
 export interface ErgLinkUploadMeta {
   /** Identifies this as an EL upload (for type discrimination) */
@@ -169,7 +197,24 @@ export interface ErgLinkStroke {
 }
 
 // ============================================================================
-// 3. RECONCILIATION CONTRACT
+// 3. PM5 COMPLETED CAPTURE (shared package authority)
+// ============================================================================
+
+export type {
+  CaptureStatus,
+  CompletedCaptureSummary,
+  NormalizedSplit,
+  NormalizedSplitV2,
+  NormalizedStroke,
+  NormalizedStrokeV2,
+  PM5CompletedCapture,
+  PM5CompletedCaptureV1,
+  PM5CompletedCaptureV2,
+  RawCaptureNotification,
+} from '@readyall/erglink/pm5';
+
+// ============================================================================
+// 4. RECONCILIATION CONTRACT
 // ============================================================================
 
 /**
@@ -211,7 +256,7 @@ export interface ReconciliationMatch {
 }
 
 // ============================================================================
-// 4. COLUMN-LEVEL CONTRACT (workout_logs fields EL must populate)
+// 5. LEGACY COLUMN-LEVEL CONTRACT (transitional upload only)
 // ============================================================================
 
 /**

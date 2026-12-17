@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, Calendar, CalendarDays, CheckCircle2, Eye, Flame, ListChecks, Plus, Power, Settings, Target, Trash2, Users } from 'lucide-react';
+import { AlertTriangle, Calendar, CalendarDays, CheckCircle2, ChevronDown, Eye, Flame, ListChecks, Plus, Power, Settings, Target, Trash2, Users } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import { findLinkedPersonalEnrollment, parseTrainingBlockSearchLink, resolveLinkedPlanDay } from '../search/searchLinks';
 import { Card, CardHeader } from '../components/ui';
@@ -77,6 +77,7 @@ import {
     type TrainingBlockSupportCompletionRow,
 } from '../services/trainingBlockService';
 import type { TrainingBlockWorkoutStatus } from '../types/trainingBlock.types';
+import { appDiagnosticsEnabled, recordDiagnostic } from '../services/appDiagnostics';
 
 type WorkoutLogRow = Database['public']['Tables']['workout_logs']['Row'];
 type TrainingBlockWorkoutLogRow = Pick<
@@ -425,6 +426,11 @@ function formatWeekday(date: string): string {
     });
 }
 
+function formatCompactWeekday(date: string): string {
+    const parts = localDateString(date);
+    return ['Su', 'M', 'T', 'W', 'Th', 'F', 'Sa'][new Date(`${parts}T12:00:00`).getDay()];
+}
+
 function resolveRoutineForSession(reference: TrainingBlockReferenceContent | undefined, sessionTitle: string, source: string): TrainingBlockReferenceRoutine | undefined {
     if (!reference?.routines?.length || source !== 'strength') {
         return undefined;
@@ -686,6 +692,15 @@ export const TrainingBlock: React.FC = () => {
         orgId,
     } = useScopedTeamScope();
     const isTeamContext = pathname.startsWith('/team') || pathname.startsWith('/team-management');
+    const teamContextLoading = isTeamContext && isCoachingLoading;
+    const scopedTeamIdsKey = isTeamContext ? scopedTeamIds.join(',') : '';
+    const scopedTeamsKey = isTeamContext
+        ? scopedTeams.map((team) => `${team.team_id}:${team.team_name}`).join('|')
+        : '';
+    const scopedTeamIdsRef = useRef(scopedTeamIds);
+    const scopedTeamsRef = useRef(scopedTeams);
+    scopedTeamIdsRef.current = scopedTeamIds;
+    scopedTeamsRef.current = scopedTeams;
     const scopedTeamNameById = useMemo(() => {
         const map = new Map<string, string>();
         scopedTeams.forEach((team) => {
@@ -719,15 +734,17 @@ export const TrainingBlock: React.FC = () => {
     const [isTrainingBlockActive, setTrainingBlockActive] = useState(() => readTrainingBlockActive(true));
     const [selectedTemplateId, setSelectedTemplateId] = useState<TrainingBlockPlanOptionId>(() => readSelectedTrainingBlockTemplate());
     const [publishedTemplates, setPublishedTemplates] = useState<PublishedTrainingBlockTemplateOption[]>([]);
-    const [templatesLoading, setTemplatesLoading] = useState(true);
+
     const [setupOpen, setSetupOpen] = useState(false);
+    const [managementOpen, setManagementOpen] = useState(false);
     const [setupTemplateKey, setSetupTemplateKey] = useState<TrainingBlockTemplateKey>(() => readSelectedTrainingBlockTemplate());
     const [setupStartDate, setSetupStartDate] = useState(() => getMondaySnappedDate());
     const [setupIntent, setSetupIntent] = useState<'activate' | 'schedule'>('activate');
     const [setupSaving, setSetupSaving] = useState(false);
     const [setupError, setSetupError] = useState<string | null>(null);
     const [trainingBlockEnrollment, setTrainingBlockEnrollment] = useState<TrainingBlockEnrollmentRow | null>(null);
-    const [selectedEnrollmentId, setSelectedEnrollmentId] = useState<string | null>(null);
+    const requestedEnrollmentIdRef = useRef<string | null>(null);
+    const [enrollmentReloadToken, setEnrollmentReloadToken] = useState(0);
     const [trainingBlockEnrollments, setTrainingBlockEnrollments] = useState<TrainingBlockEnrollmentRow[]>([]);
     const [enrollmentsLoading, setEnrollmentsLoading] = useState(false);
     const [resumeEnrollmentId, setResumeEnrollmentId] = useState<string | null>(null);
@@ -735,12 +752,42 @@ export const TrainingBlock: React.FC = () => {
     const [historyError, setHistoryError] = useState<string | null>(null);
     const { matchingContext, isLoading: linkedWorkoutTemplatesLoading } = useTrainingBlockMatchingContext(plan);
     const [reviewPersistenceMode, setReviewPersistenceMode] = useState<'loading' | 'database' | 'local'>('loading');
+    const [showSlowInitialLoad, setShowSlowInitialLoad] = useState(false);
+    const initialLoadStartedAt = useRef(Date.now());
+    const initialLoadRecorded = useRef(false);
+    const initialLoadPending = authLoading || !hasLoadedEnrollment || (!hasLoadedLogs && loading);
+
+    useEffect(() => {
+        if (!initialLoadPending) {
+            setShowSlowInitialLoad(false);
+            if (!initialLoadRecorded.current) {
+                initialLoadRecorded.current = true;
+                recordDiagnostic('training-block', 'TB_READY', 'Training Block became interactive', {
+                    durationMs: Date.now() - initialLoadStartedAt.current,
+                    detail: { planSource },
+                });
+            }
+            return undefined;
+        }
+        const timeout = window.setTimeout(() => {
+            setShowSlowInitialLoad(true);
+            recordDiagnostic('training-block', 'TB_LOAD_SLOW', 'Training Block initial load exceeded four seconds', {
+                level: 'warning',
+                durationMs: Date.now() - initialLoadStartedAt.current,
+                detail: {
+                    auth: authLoading ? 'pending' : 'ready',
+                    enrollment: hasLoadedEnrollment ? 'ready' : 'pending',
+                    logs: hasLoadedLogs ? 'ready' : 'pending',
+                },
+            });
+        }, 4000);
+        return () => window.clearTimeout(timeout);
+    }, [authLoading, hasLoadedEnrollment, hasLoadedLogs, initialLoadPending, loading, planSource]);
 
     useEffect(() => {
         let cancelled = false;
 
         const loadTemplates = async () => {
-            setTemplatesLoading(true);
             try {
                 const templates = await getPublishedTrainingBlockTemplates();
                 if (cancelled) return;
@@ -748,8 +795,6 @@ export const TrainingBlock: React.FC = () => {
             } catch (error) {
                 console.error('Failed to load published training block templates; using static fallback', error);
                 if (!cancelled) setPublishedTemplates([]);
-            } finally {
-                if (!cancelled) setTemplatesLoading(false);
             }
         };
 
@@ -784,7 +829,7 @@ export const TrainingBlock: React.FC = () => {
                 setPlan(persistedPlan ?? fallbackPlan);
                 setPlanSource(persistedPlan ? 'database' : 'static');
                 setTrainingBlockEnrollment(null);
-                setSelectedEnrollmentId(null);
+                requestedEnrollmentIdRef.current = null;
                 setTrainingBlockEnrollments([]);
                 setLogOverrides({});
                 setSupportCompletions({});
@@ -803,9 +848,10 @@ export const TrainingBlock: React.FC = () => {
                 const linkedEnrollment = applySearchLink && !isTeamContext
                     ? findLinkedPersonalEnrollment(searchLink, user.id, enrollments)
                     : null;
-                const selectedById = linkedEnrollment ?? (selectedEnrollmentId
-                    ? enrollments.find((entry) => entry.id === selectedEnrollmentId) ?? null
-                    : null);
+                const requestedEnrollmentId = linkedEnrollment?.id ?? requestedEnrollmentIdRef.current;
+                const selectedById = requestedEnrollmentId
+                    ? enrollments.find(entry => entry.id === requestedEnrollmentId) ?? null
+                    : null;
                 const selectedEnrollment = enrollments.find((entry) => entry.template_key === selectedKey) ?? null;
                 const activeEnrollment = enrollments.find((entry) => entry.is_active) ?? null;
                 const enrollment = selectedById ?? activeEnrollment ?? selectedEnrollment ?? enrollments[0] ?? null;
@@ -828,7 +874,7 @@ export const TrainingBlock: React.FC = () => {
                 setPlanSource(persistedPlan ? 'database' : 'static');
 
                 if (applySearchLink) {
-                    if (linkedEnrollment) setSelectedEnrollmentId(linkedEnrollment.id);
+                    if (linkedEnrollment) requestedEnrollmentIdRef.current = linkedEnrollment.id;
                     appliedSearchLink.current = searchLinkKey;
                     const unavailableEnrollment = searchLink.enrollmentId && !linkedEnrollment;
                     if (unavailableEnrollment || searchLink.invalid) {
@@ -846,9 +892,10 @@ export const TrainingBlock: React.FC = () => {
 
                 if (!enrollment) {
                     setTrainingBlockEnrollment(null);
-                    setSelectedEnrollmentId(null);
+                    requestedEnrollmentIdRef.current = null;
                     setTrainingBlockActive(false);
                     setSetupOpen(true);
+                    setManagementOpen(true);
                     setSetupTemplateKey(effectiveTemplateKey);
                     setSetupStartDate(getMondaySnappedDate());
                     setLogOverrides({});
@@ -885,7 +932,6 @@ export const TrainingBlock: React.FC = () => {
                 setPlan(fallbackPlan);
                 setPlanSource('static');
                 setTrainingBlockEnrollment(null);
-                setSelectedEnrollmentId(null);
                 setTrainingBlockEnrollments([]);
                 setSupportCompletions({});
                 setReviewPersistenceMode('local');
@@ -914,7 +960,7 @@ export const TrainingBlock: React.FC = () => {
         return () => {
             cancelled = true;
         };
-    }, [selectedEnrollmentId, selectedTemplateId, user?.id, searchLink, searchLinkKey, isTeamContext]);
+    }, [enrollmentReloadToken, selectedTemplateId, user?.id, searchLink, searchLinkKey, isTeamContext]);
 
     useEffect(() => {
         if (plan.days.some((day) => day.date === selectedDate)) return;
@@ -923,12 +969,12 @@ export const TrainingBlock: React.FC = () => {
 
 
     useEffect(() => {
-        if (!linkedSessionId || selectedDate !== searchLink.date || authLoading || templatesLoading || !hasLoadedEnrollment || (!hasLoadedLogs && loading)) return;
+        if (!linkedSessionId || selectedDate !== searchLink.date || authLoading || !hasLoadedEnrollment || (!hasLoadedLogs && loading)) return;
         const target = document.getElementById(`planned-session-${linkedSessionId}`);
         if (!target) return;
         target.scrollIntoView({ block: 'center' });
         target.focus({ preventScroll: true });
-    }, [linkedSessionId, selectedDate, searchLink.date, authLoading, templatesLoading, hasLoadedEnrollment, hasLoadedLogs, loading]);
+    }, [linkedSessionId, selectedDate, searchLink.date, authLoading, hasLoadedEnrollment, hasLoadedLogs, loading]);
 
     useEffect(() => {
         if (!overridesLoaded || reviewPersistenceMode !== 'local') return;
@@ -1006,14 +1052,14 @@ export const TrainingBlock: React.FC = () => {
                 const planWindowEnd = `${shiftLocalDateString(plan.end_date, 1)}T23:59:59.999Z`;
 
                 if (isTeamContext) {
-                    if (isCoachingLoading) {
+                    if (teamContextLoading) {
                         if (!cancelled) setLoading(false);
                         return;
                     }
 
                     const athletesByUser = new Map<string, TeamAthleteOption>();
-                    await Promise.all(scopedTeamIds.map(async (teamId) => {
-                        const teamName = scopedTeams.find((team) => team.team_id === teamId)?.team_name ?? 'Team';
+                    await Promise.all(scopedTeamIdsRef.current.map(async (teamId) => {
+                        const teamName = scopedTeamsRef.current.find((team) => team.team_id === teamId)?.team_name ?? 'Team';
                         const teamAthletes = await getAthletes(teamId);
                         teamAthletes.forEach((athlete) => {
                             const athleteUserId = athlete.user_id?.trim();
@@ -1109,7 +1155,7 @@ export const TrainingBlock: React.FC = () => {
         return () => {
             cancelled = true;
         };
-    }, [isTeamContext, isCoachingLoading, scopedTeamIds.join(','), user?.id, scopedTeams, plan.start_date, plan.end_date]);
+    }, [isTeamContext, plan.end_date, plan.start_date, scopedTeamIdsKey, scopedTeamsKey, teamContextLoading, user?.id]);
 
     const logs = useMemo(() => {
         if (!isTeamContext) return allLogs;
@@ -1306,7 +1352,6 @@ export const TrainingBlock: React.FC = () => {
             isActive: value,
         }).then(async (enrollment) => {
             setTrainingBlockEnrollment(enrollment);
-            setSelectedEnrollmentId(enrollment.id);
             setTrainingBlockEnrollments(await getTrainingBlockEnrollments(user.id));
             setReviewPersistenceMode('database');
         }).catch((error) => {
@@ -1321,12 +1366,14 @@ export const TrainingBlock: React.FC = () => {
         setSetupTemplateKey(selectedTemplateId as TrainingBlockTemplateKey);
         setSetupStartDate(trainingBlockEnrollment?.start_date ?? getMondaySnappedDate());
         setSetupOpen(true);
+        setManagementOpen(true);
     };
 
     const viewTrainingBlockEnrollment = (enrollment: TrainingBlockEnrollmentRow) => {
         setSetupOpen(false);
         setHistoryError(null);
-        setSelectedEnrollmentId(enrollment.id);
+        requestedEnrollmentIdRef.current = enrollment.id;
+        setEnrollmentReloadToken((value) => value + 1);
         setSelectedTemplateId(enrollment.template_key);
         writeSelectedTrainingBlockTemplate(enrollment.template_key);
     };
@@ -1351,14 +1398,15 @@ export const TrainingBlock: React.FC = () => {
 
             const nextEnrollment = enrollments.find((entry) => entry.is_active) ?? enrollments[0] ?? null;
             if (nextEnrollment) {
-                setSelectedEnrollmentId(nextEnrollment.id);
+                requestedEnrollmentIdRef.current = nextEnrollment.id;
+                setEnrollmentReloadToken((value) => value + 1);
                 setSelectedTemplateId(nextEnrollment.template_key);
                 writeSelectedTrainingBlockTemplate(nextEnrollment.template_key);
                 return;
             }
 
             setTrainingBlockEnrollment(null);
-            setSelectedEnrollmentId(null);
+            requestedEnrollmentIdRef.current = null;
             setTrainingBlockActive(false);
             writeTrainingBlockActive(false);
             setLogOverrides({});
@@ -1413,7 +1461,7 @@ export const TrainingBlock: React.FC = () => {
             setPlan(resolvedPlan);
             setPlanSource(persistedPlan ? 'database' : 'static');
             setTrainingBlockEnrollment(updatedEnrollment);
-            setSelectedEnrollmentId(updatedEnrollment.id);
+            requestedEnrollmentIdRef.current = null;
             setTrainingBlockEnrollments(enrollments);
             setTrainingBlockActive(true);
             writeTrainingBlockActive(true);
@@ -1496,7 +1544,7 @@ export const TrainingBlock: React.FC = () => {
             setTrainingBlockEnrollments(enrollments);
 
             if (setupIntent === 'schedule' && activeEnrollment) {
-                setSelectedEnrollmentId(activeEnrollment.id);
+                requestedEnrollmentIdRef.current = null;
                 setSetupOpen(false);
                 return;
             }
@@ -1506,7 +1554,7 @@ export const TrainingBlock: React.FC = () => {
             setPlan(resolvedPlan);
             setPlanSource(persistedPlan ? 'database' : 'static');
             setTrainingBlockEnrollment(enrollment);
-            setSelectedEnrollmentId(enrollment.id);
+            requestedEnrollmentIdRef.current = null;
             setTrainingBlockActive(enrollment.is_active);
             writeTrainingBlockActive(enrollment.is_active);
             setLogOverrides(Object.fromEntries(
@@ -2029,9 +2077,9 @@ export const TrainingBlock: React.FC = () => {
     const selectedWeekAssignmentCount = selectedWeekAssignments.length;
     const formatLoggedWorkoutDistance = (log: DayLogEvent): string => formatDistanceMeters((log.distance_meters ?? 0) + (log.rest_distance_meters ?? 0));
 
-    if (authLoading || templatesLoading || !hasLoadedEnrollment || (!hasLoadedLogs && loading)) {
+    if (initialLoadPending) {
         return (
-            <div className="min-h-screen bg-neutral-950 text-white p-6 md:p-8 lg:p-10 font-sans">
+            <div className="min-h-screen bg-neutral-950 p-4 font-sans text-white sm:p-6 md:p-8 lg:p-10">
                 <div className="max-w-6xl mx-auto space-y-4 animate-pulse">
                     <div className="h-10 w-64 bg-neutral-800 rounded-lg" />
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -2040,6 +2088,11 @@ export const TrainingBlock: React.FC = () => {
                         <div className="h-32 rounded-xl bg-neutral-900" />
                     </div>
                     <div className="h-64 rounded-xl bg-neutral-900" />
+                    {appDiagnosticsEnabled && showSlowInitialLoad && (
+                        <div className="animate-none rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-100">
+                            Training Block is still waiting for data. Diagnostic code <strong>TB_LOAD_SLOW</strong>. Open Diagnostics from the menu to see the slow request or error.
+                        </div>
+                    )}
                 </div>
             </div>
         );
@@ -2061,7 +2114,7 @@ export const TrainingBlock: React.FC = () => {
     }
 
     return (
-        <div className="min-h-screen bg-neutral-950 text-white p-6 md:p-8 lg:p-10 font-sans">
+        <div className="min-h-screen bg-neutral-950 p-4 font-sans text-white sm:p-6 md:p-8 lg:p-10">
             <div className="max-w-6xl mx-auto space-y-6">
                 {searchLinkError && <p role="status" className="rounded-lg border border-border bg-surface-card p-3 text-sm text-content-secondary">{searchLinkError}</p>}
                 <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
@@ -2085,8 +2138,8 @@ export const TrainingBlock: React.FC = () => {
                             </p>
                         )}
                     </div>
-                    <div className="flex flex-wrap items-center gap-2 lg:justify-end">
-                        <div className="rounded-lg border border-neutral-700 bg-neutral-900/60 px-3 py-2 text-sm text-neutral-300">
+                    <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center lg:justify-end">
+                        <div className="col-span-2 rounded-lg border border-neutral-700 bg-neutral-900/60 px-3 py-2 text-sm text-neutral-300 sm:col-span-1">
                             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                                 <span className="font-medium text-white">{selectedTemplate.name}</span>
                                 <span>{formatDateLabel(plan.start_date)} - {formatDateLabel(plan.end_date)}</span>
@@ -2098,7 +2151,7 @@ export const TrainingBlock: React.FC = () => {
                         <button
                             type="button"
                             onClick={openSetup}
-                            className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-neutral-700 text-sm text-neutral-300 hover:border-neutral-500 hover:text-white transition-colors"
+                            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-neutral-700 px-3 py-2 text-sm text-neutral-300 transition-colors hover:border-neutral-500 hover:text-white"
                         >
                             <Settings size={16} />
                             Configure
@@ -2153,6 +2206,16 @@ export const TrainingBlock: React.FC = () => {
                     </div>
                 </div>
 
+                <details
+                    open={managementOpen}
+                    onToggle={(event) => setManagementOpen(event.currentTarget.open)}
+                    className="group"
+                >
+                    <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between rounded-xl border border-border bg-surface-card px-4 py-3 text-sm font-medium text-content-primary focus:outline-none focus:ring-2 focus:ring-focus lg:hidden">
+                        Plan details and management
+                        <ChevronDown size={18} className="transition-transform group-open:rotate-180" aria-hidden="true" />
+                    </summary>
+                    <div className="mt-4 space-y-6 lg:mt-0 lg:block">
                 {setupOpen && (
                     <Card variant="outlined" className="border-blue-500/30 bg-blue-950/10">
                         <form onSubmit={saveTrainingBlockSetup} className="space-y-4">
@@ -2576,6 +2639,8 @@ export const TrainingBlock: React.FC = () => {
                         </p>
                     </Card>
                 )}
+                    </div>
+                </details>
 
                 <Card>
                     <CardHeader
@@ -2641,7 +2706,7 @@ export const TrainingBlock: React.FC = () => {
                                         style={{ width: `${weekCoverage}%` }}
                                     />
                                 </div>
-                                <div className="flex flex-wrap gap-1.5">
+                                <div className="flex max-w-full gap-1.5 overflow-x-auto pb-1">
                                     {planLogSummaries.map((weekSummary) => {
                                         const firstDay = plan.days.find((day) => day.week_number === weekSummary.week_number);
                                         const isSelected = weekSummary.week_number === selectedWeekSummary?.week_number;
@@ -2654,7 +2719,7 @@ export const TrainingBlock: React.FC = () => {
                                                 onClick={() => {
                                                     if (firstDay) setSelectedDate(firstDay.date);
                                                 }}
-                                                className={`h-8 min-w-10 rounded-md border px-2 text-xs font-medium transition-colors ${
+                                                className={`min-h-11 min-w-12 shrink-0 rounded-md border px-2 text-xs font-medium transition-colors ${
                                                     isSelected
                                                         ? 'border-emerald-500/70 bg-emerald-500/15 text-content-primary'
                                                         : 'border-border bg-surface-card text-content-muted hover:border-emerald-500/40 hover:text-content-primary'
@@ -2668,42 +2733,45 @@ export const TrainingBlock: React.FC = () => {
                                 </div>
                             </div>
 
-                            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
+                            <div className="-mx-2 grid grid-cols-7 gap-1 sm:mx-0 sm:gap-2">
                                 {selectedWeekDays.map((day) => {
                                     const daySummary = daySummariesByDate.get(day.date) ?? summarizeDayProgress(day, [], templateMatchingContext);
                                     const isSelected = day.date === selectedDay.date;
                                     const style = statusTone[daySummary.status];
                                     const dailyLogCount = calendarLogCountByDate.get(day.date) ?? 0;
                                     const dayAssignments = assignmentsByDate.get(day.date) ?? [];
+                                    const isToday = day.date === localDateString(new Date());
                                     return (
                                         <button
                                             key={day.date}
                                             type="button"
                                             onClick={() => setSelectedDate(day.date)}
-                                            className={`min-h-16 rounded-lg border p-2 text-left transition-colors ${
+                                            aria-label={`${formatWeekday(day.date)}. ${dailyLogCount} logged workout${dailyLogCount === 1 ? '' : 's'}. ${statusLabel[daySummary.status]}.`}
+                                            className={`min-h-14 min-w-0 rounded-lg border px-1 py-1.5 text-center transition-colors sm:min-h-16 sm:p-2 sm:text-left ${
                                                 isSelected
                                                     ? 'border-emerald-500/70 bg-emerald-500/10'
                                                     : 'border-border bg-surface-card hover:border-emerald-500/40 hover:bg-surface-secondary'
                                             }`}
                                         >
-                                            <div className="flex items-start justify-between gap-2">
+                                            <div className="flex flex-col items-center gap-0.5 sm:flex-row sm:items-start sm:justify-between sm:gap-2">
                                                 <div className="min-w-0">
                                                     <p className="text-[11px] font-semibold uppercase tracking-wide text-content-muted">
-                                                        {day.day_of_week.slice(0, 3)}
+                                                        <span className="sm:hidden">{formatCompactWeekday(day.date)}</span>
+                                                        <span className="hidden sm:inline">{day.day_of_week.slice(0, 3)}</span>
                                                     </p>
-                                                    <p className="mt-0.5 text-sm font-medium text-content-primary">
-                                                        {formatWeekday(day.date)}
+                                                    <p className="text-sm font-semibold text-content-primary sm:mt-0.5 sm:font-medium">
+                                                        <span className="sm:hidden">{Number.parseInt(day.date.slice(8, 10), 10)}</span>
+                                                        <span className="hidden sm:inline">{formatWeekday(day.date)}</span>
                                                     </p>
                                                 </div>
-                                                <Badge variant={style.variant} size="sm" dot={style.dot}>
-                                                    {dailyLogCount}
-                                                </Badge>
+                                                <span className={`inline-flex h-2 w-2 rounded-full ${style.dot ? 'bg-emerald-400' : 'bg-content-faint'}`} aria-hidden="true" />
+                                                <span className="sr-only">{dailyLogCount} logs</span>
                                             </div>
-                                            <p className="mt-1 text-xs text-content-muted">
-                                                {formatDistanceMeters(day.planned_distance_meters)} planned
+                                            <p className={`mt-0.5 text-[9px] font-semibold uppercase tracking-tight sm:mt-1 sm:text-xs sm:normal-case sm:tracking-normal ${isToday ? 'text-accent-primary' : 'hidden text-content-muted sm:block'}`}>
+                                                {isToday ? 'Today' : `${formatDistanceMeters(day.planned_distance_meters)} planned`}
                                             </p>
                                             {dayAssignments.length > 0 && (
-                                                <p className="mt-0.5 text-[11px] text-content-secondary">
+                                                <p className="mt-0.5 hidden text-[11px] text-content-secondary sm:block">
                                                     {dayAssignments.length} team prescription{dayAssignments.length === 1 ? '' : 's'}
                                                 </p>
                                             )}
@@ -2751,8 +2819,8 @@ export const TrainingBlock: React.FC = () => {
 
                 <Card>
                     <CardHeader
-                        title="Plan & matching"
-                        subtitle={`${selectedDay.day_of_week} · ${formatWeekday(selectedDay.date)} · workouts completed this week can count toward the matching planned session`}
+                        title="Day plan"
+                        subtitle={`${selectedDay.day_of_week} · ${formatWeekday(selectedDay.date)} · planned sessions first, matching details when needed`}
                         action={
                             <Badge variant={statusTone[selectedDaySummary.status].variant} dot>
                                 {statusLabel[selectedDaySummary.status]}
@@ -2761,12 +2829,15 @@ export const TrainingBlock: React.FC = () => {
                     />
                         <div className={`grid grid-cols-1 gap-4 ${selectedDayLoggedWorkoutEntries.length === 0 && !manualEntryOpen ? 'lg:grid-cols-[minmax(0,1fr)_16rem]' : 'lg:grid-cols-[minmax(0,1fr)_22rem]'}`}>
                             {selectedDayAssignments.length > 0 && (
-                                <section className="bg-neutral-900/50 border border-neutral-800 rounded-xl p-4 lg:col-span-2">
-                                    <h3 className="text-sm font-semibold text-content-primary mb-3 flex items-center gap-2">
+                                <details className="group rounded-xl border border-border bg-surface-secondary p-4 lg:col-span-2">
+                                    <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 text-sm font-semibold text-content-primary focus:outline-none focus:ring-2 focus:ring-focus md:min-h-0 md:cursor-default md:pointer-events-none">
+                                        <span className="flex items-center gap-2">
                                         <Users size={16} className="text-indigo-400" />
-                                        Team prescriptions for this date
-                                    </h3>
-                                    <div className="space-y-2">
+                                        Team prescriptions ({selectedDayAssignments.length})
+                                        </span>
+                                        <ChevronDown size={18} className="transition-transform group-open:rotate-180 md:hidden" aria-hidden="true" />
+                                    </summary>
+                                    <div className="mt-3 hidden space-y-2 group-open:block md:block">
                                         {selectedDayAssignments.map((assignment) => {
                                             const weekMatch = selectedWeekAssignmentMatches.get(assignment.id);
                                             const assignmentMatch = weekMatch?.match ?? scoreAssignmentAgainstPlanDay(selectedDay, assignment, templateMatchingContext);
@@ -2808,13 +2879,13 @@ export const TrainingBlock: React.FC = () => {
                                             );
                                         })}
                                     </div>
-                                </section>
+                                </details>
                             )}
 
                             <section className="rounded-xl border border-border bg-surface-card p-4">
                                 <h3 className="text-sm font-semibold text-content-primary mb-3 flex items-center gap-2">
                                     <Target size={16} className="text-emerald-400" />
-                                    Planned intent
+                                    Planned sessions
                                 </h3>
                                 <p className="text-xs text-content-muted mb-3">
                                     Planned distance this day: {formatDistanceMeters(selectedDay.planned_distance_meters)}
@@ -2961,42 +3032,52 @@ export const TrainingBlock: React.FC = () => {
                                                             })}
                                                         </div>
                                                     )}
-                                                    {session.instructions && session.instructions.length > 0 && (
-                                                        <ul className="mt-2 text-xs text-content-secondary list-disc list-inside">
-                                                            {session.instructions.map((instruction) => (
-                                                                <li key={instruction}>{instruction}</li>
-                                                            ))}
-                                                        </ul>
-                                                    )}
-                                                    {routine && routine.exercises && routine.exercises.length > 0 && (
-                                                        <div className="mt-3 border-t border-border pt-3">
-                                                            <p className="text-xs uppercase tracking-wide text-content-muted mb-2">
-                                                                {routine.kind} routine
-                                                            </p>
-                                                            <p className="text-[11px] text-content-muted mb-2">
-                                                                Focus: {routine.focus.join(', ')}
-                                                            </p>
-                                                            <ul className="space-y-1 text-xs text-content-secondary list-disc list-inside">
-                                                                {routine.exercises.map((exercise) => (
-                                                                    <li key={`${exercise.name}-${exercise.sets}-${exercise.reps}`}>
-                                                                        <span className="text-content-primary">{exercise.name}</span>
-                                                                        {' '}
-                                                                        {formatExerciseSetNotation(exercise.sets, exercise.reps)}
-                                                                        {exercise.notes ? ` · ${exercise.notes}` : ''}
-                                                                    </li>
-                                                                ))}
-                                                            </ul>
-                                                            {routine.notes && routine.notes.length > 0 && (
-                                                                <div className="mt-2">
-                                                                    <p className="text-[11px] text-content-muted">Coach notes</p>
-                                                                    <ul className="text-xs list-disc list-inside text-content-secondary mt-1">
-                                                                        {routine.notes.map((note) => (
-                                                                            <li key={note}>{note}</li>
+                                                    {((session.instructions?.length ?? 0) > 0 || (routine?.exercises?.length ?? 0) > 0) && (
+                                                        <details className="group mt-3 border-t border-border pt-3">
+                                                            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between text-xs font-medium text-content-secondary focus:outline-none focus:ring-2 focus:ring-focus md:hidden">
+                                                                Session details
+                                                                <ChevronDown size={16} className="transition-transform group-open:rotate-180" aria-hidden="true" />
+                                                            </summary>
+                                                            <div className="hidden group-open:block md:block">
+                                                                {session.instructions && session.instructions.length > 0 && (
+                                                                    <ul className="text-xs text-content-secondary list-disc list-inside">
+                                                                        {session.instructions.map((instruction) => (
+                                                                            <li key={instruction}>{instruction}</li>
                                                                         ))}
                                                                     </ul>
-                                                                </div>
-                                                            )}
-                                                        </div>
+                                                                )}
+                                                                {routine && routine.exercises && routine.exercises.length > 0 && (
+                                                                    <div className="mt-3 md:border-t md:border-border md:pt-3">
+                                                                        <p className="text-xs uppercase tracking-wide text-content-muted mb-2">
+                                                                            {routine.kind} routine
+                                                                        </p>
+                                                                        <p className="text-[11px] text-content-muted mb-2">
+                                                                            Focus: {routine.focus.join(', ')}
+                                                                        </p>
+                                                                        <ul className="space-y-1 text-xs text-content-secondary list-disc list-inside">
+                                                                            {routine.exercises.map((exercise) => (
+                                                                                <li key={`${exercise.name}-${exercise.sets}-${exercise.reps}`}>
+                                                                                    <span className="text-content-primary">{exercise.name}</span>
+                                                                                    {' '}
+                                                                                    {formatExerciseSetNotation(exercise.sets, exercise.reps)}
+                                                                                    {exercise.notes ? ` · ${exercise.notes}` : ''}
+                                                                                </li>
+                                                                            ))}
+                                                                        </ul>
+                                                                        {routine.notes && routine.notes.length > 0 && (
+                                                                            <div className="mt-2">
+                                                                                <p className="text-[11px] text-content-muted">Coach notes</p>
+                                                                                <ul className="text-xs list-disc list-inside text-content-secondary mt-1">
+                                                                                    {routine.notes.map((note) => (
+                                                                                        <li key={note}>{note}</li>
+                                                                                    ))}
+                                                                                </ul>
+                                                                            </div>
+                                                                        )}
+                                                                    </div>
+                                                                )}
+                                                            </div>
+                                                        </details>
                                                     )}
                                                 </div>
                                             );
@@ -3004,7 +3085,12 @@ export const TrainingBlock: React.FC = () => {
                                     ))}
                                 </div>
                                 {selectedReference && (
-                                    <div className="mt-4 pt-3 border-t border-border">
+                                    <details className="group mt-4 border-t border-border pt-3">
+                                        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between text-xs font-medium text-content-secondary focus:outline-none focus:ring-2 focus:ring-focus md:hidden">
+                                            Support prep
+                                            <ChevronDown size={16} className="transition-transform group-open:rotate-180" aria-hidden="true" />
+                                        </summary>
+                                        <div className="hidden group-open:block md:block">
                                         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                                             <p className="text-xs uppercase tracking-wide text-content-muted">Support prep</p>
                                             <div className="flex flex-wrap items-center justify-end gap-1.5">
@@ -3067,7 +3153,8 @@ export const TrainingBlock: React.FC = () => {
                                                 ))}
                                             </div>
                                         )}
-                                    </div>
+                                        </div>
+                                    </details>
                                 )}
                                 {selectedReference && (selectedReference.routines?.length ?? 0) === 0 && selectedDay.sessions.every((session) => session.source !== 'strength') && (
                                     <p className="mt-4 text-[11px] text-content-muted">
@@ -3315,10 +3402,16 @@ export const TrainingBlock: React.FC = () => {
                                                             Plan match: {logMatch.planned_session_title}
                                                         </p>
                                                     )}
-                                                    <p className="text-xs text-content-muted mt-1">
-                                                        {logMatch.reason}
-                                                    </p>
-                                                    <div className={reviewControlSurfaceClass}>
+                                                    <details className="group mt-2">
+                                                        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between text-xs font-medium text-content-secondary focus:outline-none focus:ring-2 focus:ring-focus md:hidden">
+                                                            Matching details
+                                                            <ChevronDown size={16} className="transition-transform group-open:rotate-180" aria-hidden="true" />
+                                                        </summary>
+                                                        <div className="hidden group-open:block md:block">
+                                                            <p className="text-xs text-content-muted mt-1">
+                                                                {logMatch.reason}
+                                                            </p>
+                                                            <div className={reviewControlSurfaceClass}>
                                                         <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
                                                             <div>
                                                                 <p className="text-xs font-semibold text-content-primary">Optional match</p>
@@ -3444,7 +3537,9 @@ export const TrainingBlock: React.FC = () => {
                                                                 </label>
                                                             </div>
                                                         </details>
-                                                    </div>
+                                                            </div>
+                                                        </div>
+                                                    </details>
                                                 </div>
                                             );
                                         })}
