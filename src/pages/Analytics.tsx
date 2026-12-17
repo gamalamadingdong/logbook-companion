@@ -4,6 +4,9 @@ import { supabase, getUserGoals } from '../services/supabase';
 import type { UserGoal } from '../services/supabase';
 import { BaselineInput } from '../components/analytics/BaselineInput';
 import { ZonePaceTrendChart } from '../components/analytics/ZonePaceTrendChart';
+import { loadHistoryPart } from '../services/analyticsHistory';
+import { calculatePRs } from '../utils/prCalculator';
+import { Button } from '../components/ui';
 import { PRList } from '../components/analytics/PRList';
 import { classifyWorkout, ZONES, aggregateBucketsByZone, calculateZoneDistribution } from '../utils/zones';
 import type { TrainingZone } from '../utils/zones';
@@ -108,9 +111,24 @@ const AnalyticsSkeleton: React.FC = () => (
 
 export const Analytics: React.FC = () => {
     const { profile, loading: authLoading, isGuest } = useAuth();
+    const userId = isGuest ? 'guest_user_123' : profile?.user_id;
+    if (authLoading || !userId) return <AnalyticsSkeleton />;
+    return <AnalyticsContent key={userId} userId={userId} />;
+};
+
+const AnalyticsContent = ({ userId }: { userId: string }) => {
+    const { profile, isGuest } = useAuth();
     const [activeTab, setActiveTab] = useState<'overview' | 'records' | 'steadystate' | 'powerprofile'>('overview');
     const [loading, setLoading] = useState(true);
-    const [userId, setUserId] = useState<string | null>(null);
+    const [failed, setFailed] = useState(false);
+    const [reload, setReload] = useState(0);
+    const [cutoff] = useState(() => {
+        const date = new Date();
+        date.setMonth(date.getMonth() - 6, 1);
+        date.setHours(0, 0, 0, 0);
+        return date.toISOString();
+    });
+    const [olderComplete, setOlderComplete] = useState(false);
     const [showReport, setShowReport] = useState(false);
     const [workouts, setWorkouts] = useState<any[]>([]);
     const [goals, setGoals] = useState<UserGoal[]>([]); // Added state for goals
@@ -120,59 +138,61 @@ export const Analytics: React.FC = () => {
     const [customStartDate, setCustomStartDate] = useState<Date | null>(null);
     const [customEndDate, setCustomEndDate] = useState<Date | null>(null);
 
-    const fetchData = async () => {
-        setLoading(true);
-
+    const fetchData = () => setReload(version => version + 1);
+    useEffect(() => {
+        setFailed(false);
         if (isGuest) {
-            setUserId('guest_user_123');
             setGoals(GUEST_USER_GOALS);
             setBaselineWatts(202);
             setWorkouts(DEMO_WORKOUTS);
+            setOlderComplete(true);
             setLoading(false);
             return;
         }
-
-        if (!profile?.user_id) return;
-        setUserId(profile.user_id);
-
-        // Fetch Active Goals
-        const activeGoals = await getUserGoals(profile.user_id);
-        const userGoals = activeGoals ? activeGoals.filter(g => g.is_active) : [];
-        setGoals(userGoals);
-
-        // 1. Determine Baseline Watts
-        const bWatts = await getUserBaseline2kWatts(profile.user_id, supabase);
-        setBaselineWatts(bWatts);
-
-        // 2. Get Workouts (ALL TIME)
-        const { data: logs } = await supabase
-            .from('workout_logs')
-            .select('id, completed_at, training_zone, distance_meters, rest_distance_meters, duration_minutes, duration_seconds, watts, workout_type, zone_distribution, workout_name, avg_split_500m, raw_data, source, canonical_name, manual_rwn, template_id')
-            .order('completed_at', { ascending: true }); // Oldest first for charts
-
-        // Extract intervals from raw_data for SplitVarianceChart
-        const logsWithIntervals = (logs || []).map((log: any) => {
-            const rawIntervals = log.raw_data?.workout?.intervals;
-            if (Array.isArray(rawIntervals)) {
-                log.intervals = rawIntervals
-                    .filter((i: any) => i.time > 0 && i.distance > 0)
-                    .map((i: any) => ({
-                        split_seconds: 500 * (i.time / 10) / i.distance,
-                        distance_meters: i.distance,
-                    }));
-            }
-            return log;
+        const controller = new AbortController();
+        const { signal } = controller;
+        setLoading(true);
+        Promise.all([
+            getUserGoals(userId),
+            getUserBaseline2kWatts(userId, supabase),
+            loadHistoryPart(userId, cutoff, 'recent', signal),
+            loadHistoryPart(userId, cutoff, 'olderSummary', signal),
+        ]).then(([activeGoals, watts, recent, older]) => {
+            if (signal.aborted) return;
+            setGoals(activeGoals);
+            setBaselineWatts(watts);
+            setWorkouts([...older, ...recent]);
+            setOlderComplete(older.length === 0);
+            setLoading(false);
+        }).catch(() => {
+            if (!signal.aborted) setFailed(true);
         });
+        return () => controller.abort();
+    }, [userId, isGuest, cutoff, reload]);
 
-        setWorkouts(logsWithIntervals);
-        setLoading(false);
-    };
-
+    const needsRecords = activeTab === 'records' || goals.some(goal => goal.type === 'benchmark_goal');
+    const widerRange = timeRange === '1y' || timeRange === 'all'
+        || (timeRange === 'ytd' && new Date().getMonth() > 6)
+        || (timeRange === 'custom' && (!customStartDate || !customEndDate || customStartDate < new Date(cutoff)));
+    const loadOlder = !loading && !olderComplete && (widerRange || needsRecords);
     useEffect(() => {
-        if (!authLoading && (profile || isGuest)) {
-            fetchData();
-        }
-    }, [authLoading, profile, isGuest]);
+        if (!loadOlder) return;
+        const controller = new AbortController();
+        const { signal } = controller;
+        loadHistoryPart(userId, cutoff, 'olderDetail', signal).then(older => {
+            if (signal.aborted) return;
+            setWorkouts(current => [...older, ...current.filter(w => Date.parse(w.completed_at) >= Date.parse(cutoff))]);
+            setOlderComplete(true);
+        }).catch(() => {
+            if (!signal.aborted) setFailed(true);
+        });
+        return () => controller.abort();
+    }, [loadOlder, userId, cutoff]);
+
+    // PR ties retain the most recent result, as in fetchUserPRs.
+    const records = useMemo(() => needsRecords && olderComplete
+        ? calculatePRs(isGuest ? workouts : [...workouts].reverse()) : [],
+    [needsRecords, olderComplete, isGuest, workouts]);
 
     // Filter Logic
     const filteredWorkouts = useMemo(() => {
@@ -244,18 +264,24 @@ export const Analytics: React.FC = () => {
     // Fetch aggregated power buckets for filtered workouts
     const [aggregatedBuckets, setAggregatedBuckets] = useState<Record<string, number>>({});
 
+    // Loading older PR details does not change the IDs in the current chart.
+    const bucketIds = useMemo(() => filteredWorkouts.map(w => w.id).join(','), [filteredWorkouts]);
+    const waitingForRange = loading || (loadOlder && widerRange);
     useEffect(() => {
+        if (waitingForRange) return;
+        let active = true;
         const fetchBuckets = async () => {
-            if (filteredWorkouts.length === 0) {
+            if (!bucketIds) {
                 setAggregatedBuckets({});
                 return;
             }
-            const workoutIds = filteredWorkouts.map(w => w.id);
+            const workoutIds = bucketIds.split(',');
             const buckets = await workoutService.getAggregatedPowerBuckets(workoutIds);
-            setAggregatedBuckets(buckets);
+            if (active) setAggregatedBuckets(buckets);
         };
-        fetchBuckets();
-    }, [filteredWorkouts]);
+        void fetchBuckets();
+        return () => { active = false; };
+    }, [bucketIds, waitingForRange]);
 
     const dataByZone = useMemo(() => {
         if (!baselineWatts || Object.keys(aggregatedBuckets).length === 0) return [];
@@ -401,7 +427,8 @@ export const Analytics: React.FC = () => {
 
     const totalDistance = filteredWorkouts.reduce((sum, workout) => sum + getTotalTrainingDistanceMeters(workout), 0);
     const totalTimeSeconds = filteredWorkouts.reduce((sum, w) => sum + getWorkoutElapsedSeconds(w), 0);
-    const totalWorkSeconds = filteredWorkouts.reduce((sum, w) => sum + getWorkoutWorkSeconds(w, baselineWatts), 0);
+    const totalWorkSeconds = useMemo(() => filteredWorkouts.reduce(
+        (sum, w) => sum + getWorkoutWorkSeconds(w, baselineWatts), 0), [filteredWorkouts, baselineWatts]);
 
     const [isTrainingBlockActive] = useState(() => readTrainingBlockActive(true));
     const { matchingContext: trainingBlockMatchingContext } = useTrainingBlockMatchingContext(ROWING_12_WEEK_TEMPLATE);
@@ -431,7 +458,11 @@ export const Analytics: React.FC = () => {
         ? Math.min(100, Math.round(trainingBlockWeekSummary.target_coverage_ratio * 100))
         : 0;
 
-    if (loading) {
+    if (failed) return <div className="space-y-3 p-6" role="alert">
+        <p>Could not load your complete training history.</p>
+        <Button onClick={fetchData} className="min-h-11">Try again</Button>
+    </div>;
+    if (loading || (loadOlder && (widerRange || activeTab === 'records'))) {
         return <AnalyticsSkeleton />;
     }
 
@@ -494,11 +525,12 @@ export const Analytics: React.FC = () => {
                             <GoalProgressWidget
                                 userId={userId}
                                 workouts={workouts}
-                                initialGoals={isGuest ? goals : undefined}
+                                initialGoals={goals}
+                                recordsLoading={loadOlder && needsRecords}
                                 initialPRs={isGuest ? [
                                     { label: '2k', pace: 105, date: '', distance: 2000, workoutId: 'mock1', time: 420, shortLabel: '2k', source: 'distance', watts: 302 },
                                     { label: '5k', pace: 114, date: '', distance: 5000, workoutId: 'mock2', time: 1140, shortLabel: '5k', source: 'distance', watts: 237 }
-                                ] : undefined}
+                                ] : records}
                             />
                         )}
 
@@ -590,6 +622,7 @@ export const Analytics: React.FC = () => {
                                         ] as { key: TimeRangePreset; label: string }[]).map(({ key, label }) => (
                                             <button
                                                 key={key}
+                                                aria-label={key === 'all' ? 'All time' : undefined}
                                                 onClick={() => setTimeRange(key)}
                                                 className={`px-3 py-1.5 text-xs font-medium rounded-md transition-all ${timeRange === key
                                                     ? 'bg-neutral-800 text-white shadow-sm'
@@ -607,7 +640,8 @@ export const Analytics: React.FC = () => {
                                             selected={customStartDate}
                                             onChange={(date: Date | null) => {
                                                 setCustomStartDate(date);
-                                                if (date) setTimeRange('custom');
+                                                if (date && customEndDate) setTimeRange('custom');
+                                                else if (!date && timeRange === 'custom') setTimeRange('6m');
                                             }}
                                             selectsStart
                                             startDate={customStartDate}
@@ -621,7 +655,8 @@ export const Analytics: React.FC = () => {
                                             selected={customEndDate}
                                             onChange={(date: Date | null) => {
                                                 setCustomEndDate(date);
-                                                if (date) setTimeRange('custom');
+                                                if (date && customStartDate) setTimeRange('custom');
+                                                else if (!date && timeRange === 'custom') setTimeRange('6m');
                                             }}
                                             selectsEnd
                                             startDate={customStartDate}
@@ -697,7 +732,7 @@ export const Analytics: React.FC = () => {
                                     Time in Zone (Work)
                                 </h3>
                                 <div className="relative h-[220px] w-full sm:h-[250px]" role="img" aria-label="Time in zone distribution chart">
-                                    <ResponsiveContainer width="100%" height="100%">
+                                    <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 0, height: 220 }}>
                                         <PieChart>
                                             <Pie
                                                 data={dataByZone}
@@ -790,7 +825,7 @@ export const Analytics: React.FC = () => {
                                 </div>
 
                                 <div role="img" aria-label="Weekly training volume chart" className="flex-1 min-h-0">
-                                <ResponsiveContainer width="100%" height="100%">
+                                <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 0, height: 220 }}>
                                     <BarChart data={weeklyVolume} margin={{ top: 20, right: 30, left: 10, bottom: 20 }}>
                                         <XAxis
                                             dataKey="date"
@@ -938,7 +973,7 @@ export const Analytics: React.FC = () => {
             {/* PR Section */}
             {activeTab === 'records' && userId && (
                 <div className="bg-neutral-900/30 border border-neutral-800/50 rounded-2xl p-6 mt-6">
-                    <PRList userId={userId} />
+                    <PRList prs={records} />
                 </div>
             )}
 

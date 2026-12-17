@@ -188,7 +188,7 @@ export const WeekAtAGlanceWidget: React.FC<WeekAtAGlanceWidgetProps> = ({ workou
                     </div>
 
                     <div className="h-[160px] w-full" role="img" aria-label="Weekly training zone distribution chart">
-                        <ResponsiveContainer width="100%" height="100%">
+                        <ResponsiveContainer width="100%" height={160}>
                             <PieChart>
                                 <Pie
                                     data={chartData.length > 0 ? chartData : [{ name: 'Empty', value: 1, color: '#262626' }]}

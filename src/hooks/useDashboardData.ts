@@ -111,48 +111,51 @@ export const useDashboardData = () => {
 
         const workouts = fetchRecentWorkoutsReal(selectedPage.current);
 
-        // 1. Total meters
-        try {
-            const { data, error: metersErr } = await supabase
-                .from('workout_logs')
-                .select('distance_meters, rest_distance_meters')
-                .eq('user_id', user.id);
+        const loadMeters = async () => {
+            try {
+                const { data, error: metersErr } = await supabase
+                    .from('workout_logs')
+                    .select('distance_meters, rest_distance_meters')
+                    .eq('user_id', user.id);
 
-            if (metersErr) {
+                if (metersErr) {
+                    sectionErrors.meters = 'Unable to load lifetime meters.';
+                } else if (data && isCurrent()) {
+                    setTotalMeters(data.reduce((sum, log) => sum + getTotalTrainingDistanceMeters(log), 0));
+                }
+            } catch {
                 sectionErrors.meters = 'Unable to load lifetime meters.';
-            } else if (data && isCurrent()) {
-                setTotalMeters(data.reduce((sum, log) => sum + getTotalTrainingDistanceMeters(log), 0));
             }
-        } catch {
-            sectionErrors.meters = 'Unable to load lifetime meters.';
-        }
+        };
 
-        // 2. Goals
-        try {
-            const goals = await getUserGoals(user.id);
-            if (goals && isCurrent()) setUserGoals(goals);
-        } catch {
-            sectionErrors.goals = 'Unable to load goals.';
-        }
+        const loadGoals = async () => {
+            try {
+                const goals = await getUserGoals(user.id);
+                if (goals && isCurrent()) setUserGoals(goals);
+            } catch {
+                sectionErrors.goals = 'Unable to load goals.';
+            }
+        };
 
-        // 3. Stats history (last 30 days)
-        try {
-            const { data, error: histErr } = await supabase
-                .from('workout_logs')
-                .select('id, completed_at, distance_meters, rest_distance_meters, duration_seconds, duration_minutes, watts, avg_split_500m, source, workout_name, canonical_name, manual_rwn, workout_type, template_id')
-                .eq('user_id', user.id)
-                .gte('completed_at', new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString());
+        const loadHistory = async () => {
+            try {
+                const { data, error: histErr } = await supabase
+                    .from('workout_logs')
+                    .select('id, completed_at, distance_meters, rest_distance_meters, duration_seconds, duration_minutes, watts, avg_split_500m, source, workout_name, canonical_name, manual_rwn, workout_type, template_id')
+                    .eq('user_id', user.id)
+                    .gte('completed_at', new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString());
 
-            if (histErr) {
+                if (histErr) {
+                    sectionErrors.history = 'Unable to load weekly stats.';
+                } else if (data && isCurrent()) {
+                    setStatsHistory(data);
+                }
+            } catch {
                 sectionErrors.history = 'Unable to load weekly stats.';
-            } else if (data && isCurrent()) {
-                setStatsHistory(data);
             }
-        } catch {
-            sectionErrors.history = 'Unable to load weekly stats.';
-        }
+        };
 
-        await workouts;
+        await Promise.all([workouts, loadMeters(), loadGoals(), loadHistory()]);
         if (isCurrent()) {
             setErrors(prev => ({ ...sectionErrors, workouts: prev.workouts }));
             setLoading(false);

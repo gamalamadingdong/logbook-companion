@@ -11,7 +11,7 @@ export { PR_DISTANCES, BENCHMARK_PATTERNS, formatTime, formatPace, formatRest, c
  * Fetch all PRs for a user.
  * Uses paginated fetches to avoid Supabase statement timeouts on large datasets.
  */
-export async function fetchUserPRs(userId: string): Promise<PRRecord[]> {
+export async function fetchUserPRs(userId: string, signal?: AbortSignal): Promise<PRRecord[]> {
     if (userId === 'guest_user_123') {
         return calculatePRs(DEMO_WORKOUTS as any[]);
     }
@@ -19,18 +19,20 @@ export async function fetchUserPRs(userId: string): Promise<PRRecord[]> {
     // Paginate: fetch in batches to avoid Supabase statement timeout (error 57014)
     // raw_data is a large JSONB column, so keep batch size conservative
     const PAGE_SIZE = 200;
-    let allWorkouts: any[] = [];
+    const allWorkouts: Parameters<typeof calculatePRs>[0] = [];
     let from = 0;
     let hasMore = true;
 
     while (hasMore) {
-        const { data: batch, error } = await supabase
+        const query = supabase
             .from('workout_logs')
             .select('id, completed_at, distance_meters, duration_seconds, duration_minutes, workout_name, workout_type, avg_split_500m, raw_data')
             .eq('user_id', userId)
             .order('completed_at', { ascending: false })
             .range(from, from + PAGE_SIZE - 1);
 
+        const { data: batch, error } = await (signal ? query.abortSignal(signal) : query);
+        if (signal?.aborted) return [];
         if (error) {
             console.error('Error fetching workouts for PRs:', error);
             // If we already have some data, calculate PRs from what we got
@@ -41,7 +43,7 @@ export async function fetchUserPRs(userId: string): Promise<PRRecord[]> {
         if (!batch || batch.length === 0) {
             hasMore = false;
         } else {
-            allWorkouts = [...allWorkouts, ...batch];
+            allWorkouts.push(...batch);
             from += PAGE_SIZE;
             // Supabase returns fewer than PAGE_SIZE when we've hit the end
             if (batch.length < PAGE_SIZE) hasMore = false;
