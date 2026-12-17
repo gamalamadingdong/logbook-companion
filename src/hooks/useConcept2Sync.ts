@@ -10,12 +10,15 @@ import { roundToStandardDistance } from '../utils/workoutNaming';
 import { deriveCanonicalNameFromConcept2 } from '../utils/workoutCanonical';
 import { saveFilteredPRs } from '../utils/prDetection';
 import { matchWorkoutToTemplate } from '../utils/templateMatching';
-import { findMatchingWorkout, shouldUpgrade } from '../utils/reconciliation';
+import { findMatchingWorkout } from '../utils/reconciliation';
+import { concept2ImportTarget } from '../../supabase/functions/_shared/concept2/importTarget';
 import {
     LAST_C2_SYNC_TIMESTAMP_KEY,
     resolveConcept2SyncQueryParams,
     type Concept2SyncRange,
 } from '../utils/concept2SyncRange';
+
+import { legacyConcept2Enabled, DEVELOPMENT_SYNC_DISABLED } from '../services/concept2Environment';
 
 export type SyncRange = Concept2SyncRange;
 
@@ -99,6 +102,7 @@ export const useConcept2Sync = () => {
     };
 
     const startSync = useCallback(async (options: SyncOptions = { range: '30days' }) => {
+        if (!legacyConcept2Enabled) { setError(DEVELOPMENT_SYNC_DISABLED); setStatus(DEVELOPMENT_SYNC_DISABLED); return; }
         // Smart Sync Throttling
         if (options.skipIfRecent) {
             const lastSync = localStorage.getItem(LAST_C2_SYNC_TIMESTAMP_KEY);
@@ -199,12 +203,13 @@ export const useConcept2Sync = () => {
 
             // 2b. Optimize: Fetch existing IDs to avoid re-processing
             setStatus('Checking existing database records...');
-            const { data: existingRecords } = await supabase
+            const { data: existingRecords, error: existingRecordsError } = await supabase
                 .from('workout_logs')
-                .select('external_id')
+                .select('external_id, source')
                 .eq('user_id', userId);
+            if (existingRecordsError) throw existingRecordsError;
 
-            const existingIds = new Set(existingRecords?.map(r => r.external_id) || []);
+            const existingById = new Map(existingRecords?.filter(r => r.external_id).map(r => [r.external_id, r.source]) || []);
 
             // 3. Process & Upsert
             let processed = 0;
@@ -234,7 +239,8 @@ export const useConcept2Sync = () => {
                 }
 
                 // SKIP if already exists (unless Forced)
-                if (!options.forceResync && existingIds.has(summary.id.toString())) {
+                if (existingById.has(summary.id.toString()) &&
+                    (!options.forceResync || existingById.get(summary.id.toString()) !== 'concept2')) {
                     skippedExisting++;
                     setStatus(`Processing ${currentIndex}/${totalToProcess} (${processed} synced, ${skippedExisting} existing, ${skippedFiltered} filtered)`);
                     continue;
@@ -347,6 +353,7 @@ export const useConcept2Sync = () => {
                     const match = await findMatchingWorkout(supabase, {
                         userId,
                         date: new Date(summary.date),
+                        externalId: summary.id.toString(),
                         distance: summary.distance,
                         timeSeconds: summary.time / 10,
                         tolerance: {
@@ -356,14 +363,9 @@ export const useConcept2Sync = () => {
                         }
                     });
 
-                    if (match) {
-                        if (shouldUpgrade(match.source, 'concept2')) {
-                            record.id = match.id; // OVERRIDE existing row
-                        } else {
-                            skippedExisting++;
-                            continue; // Logic says we don't need to sync this if we have better data
-                        }
-                    }
+                    // Only the exact provider ID may update a provider-owned row.
+                    // A nearby LC manual or ErgLink result remains intact; import this C2 ID separately.
+                    record.id = concept2ImportTarget(match ?? null, summary.id.toString());
 
                     // Fallback for Watts if missing (Estimate from Pace)
                     if (!record.watts && record.avg_split_500m) {

@@ -1,13 +1,25 @@
 # Concept2 publishing and mobile delivery
 
-Status: proposed specifications and bounded implementation plans, inspected 2026-09-15. No feature implementation, live schema changes, API approval, Apple registration, native build, or OTA validation is established by these documents.
+Status: development publishing covers fixed distance, fixed time, and interval shapes through the shared completed-workout mapper. Real PM5 connectivity, programming, capture-v1 summary semantics, and completed 100 m runs are hardware-proven. Published `@readyall/erglink@0.6.0` supplies durable stores, capture v2, validation, and crash recovery; LC has exact Concept2 projection, owner-bound local-first capture ingestion, and completed E5 development API proof. LC includes Capacitor Android/iOS projects and a proven signed iOS archive/IPA pipeline. Installed-app authentication, physical capture-v2 proof, TestFlight installation, production write approval, and OTA remain.
 
 ## Start here / resume
 
+**Current state:** Read the [active context](../../working-memory/activeContext.md), then the [PM5 evidence pipeline](pm5-evidence-pipeline.md). E0–E5 are complete; E6 is blocked on physical PM5 access. Mobile UX M1–M4 are complete. The current M5 branch adds installed Android emulator proof for cold/warm deep-link delivery, Back delivery, and offline bundled launch; real auth UI/session behavior, iOS runtime, Bluetooth prompts, and PM5 operation remain device/operator gates.
+
+Current implementation: [development auth](staging-auth-slice.md), followed by [isolated development read-sync](development-sync-slice.md). Use these handoffs for rollout/current verification rather than treating the original proposed plans below as implementation status.
+
+API background: [official Concept2 Logbook API documentation snapshot](concept2-logbook-api-reference.md). This searchable Markdown capture covers OAuth, scopes, result reads/writes, bulk results, intervals, targets, strokes, metadata, webhooks and error behavior. Recheck the linked live source before relying on it for provider behavior.
+
+Data boundary: [completed result storage and capture audit](capture-storage-audit.md) records the current LC, ErgLink, PM5, and Concept2 evidence and next integrity checks. The [LC → RWN → PM5 programming boundary](pm5-programming-boundary.md) records the implemented local delivery/acknowledgement path and remaining installed-device matrix.
+
+Evidence pipeline: the [PM5 evidence pipeline](pm5-evidence-pipeline.md) records the field-level contract from PM5 notifications through capture, validation, LC ingestion and the Concept2 splits/`stroke_data` payload, plus the ordered pre-device work. Mobile surface: the [mobile UX foundation](../mobile-ux-foundation.md) records the athlete flow, navigation and route-by-route adaptation classification.
+
+Production-write approval: [evidence matrix](approval-evidence/README.md) and [requirements-inquiry draft](approval-evidence/requirements-inquiry-draft.md).
+
 1. Read the [roadmap](../logbook-concept2-mobile-roadmap.md) for product direction and deferred milestones.
 2. Choose one independent track:
-   - [Publishing specification and plan](publishing.md): owned completed workout → one manual Concept2 development publication → import into the original LC row.
-   - [Mobile delivery specification and plan](mobile-delivery.md): LC Capacitor shell → GitHub Actions iOS archive → TestFlight → self-hosted Capgo/Vercel updates and rollback.
+   - [Publishing specification and plan](publishing.md): capture evidence → canonical completed workout → shared Concept2 mapper/publisher → exact-ID import; development fixed distance, fixed time, and interval examples have been proven.
+   - [Mobile delivery specification and status](mobile-delivery.md): merged LC Capacitor shell and unsigned native CI → installed-device authentication/PM5 proof → signing/TestFlight/Play delivery → self-hosted Capgo/Vercel updates and rollback.
 3. Read `AGENTS.md`, the newest [active context](../../working-memory/activeContext.md), and [system patterns](../../working-memory/systemPatterns.md). Inspect the referenced code again before implementing; file observations here are not live-service verification.
 4. Resolve that track's prerequisites, then implement only its next unchecked task with focused tests. Record actual evidence and blockers beside the task; do not mark planned acceptance tests as passed.
 
@@ -16,18 +28,18 @@ The two track documents own first-release detail. The roadmap remains the archit
 ## Decisions already bounded
 
 - Save durably to LC before publishing outward; retain ErgLink origin and rich data.
-- First publishing action is manual, one completed fixed-distance row, normal/unverified, against Concept2 development. No automatic publishing or blind POST retries.
+- The manual fixed-distance form proved the seam; it is not the expansion architecture. Manual and ErgLink records normalize into one server-owned publication core. No automatic publishing or blind POST retries.
 - Mobile follows ADR-004 (Capacitor), not React Native. Sam confirms ScheduleBoard's GitHub Actions native pipeline and self-hosted Capgo/Vercel updates are reliable in use. Adapt that pattern, not ScheduleBoard's identity, credentials, permissions, or entire dependency set.
 - Appflow was retired for cost and must not be reintroduced. Historical Appflow instructions in ScheduleBoard are not the current delivery design.
-- Apple/TestFlight work does not wait on Concept2 write approval. Native Concept2 OAuth still requires its own safe callback/token work; an archive-only milestone can precede that.
-- Embedded PM5, force curves, automatic publication, trusted/verified results, bidirectional edits/deletes, generalized provider sync, and broad Android/machine expansion are later work.
+- Apple/TestFlight work does not wait on Concept2 write approval. Development-first native OAuth and signed archive/export are implemented and CI-proven; installed-app authentication remains.
+- Direct local PM5 programming is implemented. PM5 completed-capture ingestion, force curves, automatic publication, trusted/verified results, bidirectional edits/deletes, generalized provider sync, and additional monitor families are later work.
 
 ## Smallest next decisions
 
 | Track | Owner / evidence needed before proceeding |
 |---|---|
 | Publishing | Sam/operator confirms Concept2 application, development credentials and account; implementer obtains a consented, redacted actual capture and settles owned capture identity plus exact-ID import behavior. Production write approval remains unknown. |
-| Mobile | Sam confirms Apple team/operator, LC bundle ID/app name, app record and permission to provision/sign/upload; implementer selects compatible versions and LC-owned test update endpoint. No Apple or Vercel account state was inspected. |
+| Mobile | Android debug, iOS simulator, and signed iOS archive/IPA builds pass. Apple app/signing state is configured. Installed-device auth/deep-link testing plus explicit TestFlight/OTA approvals remain. |
 | Shared auth | Implementer removes browser-bundled client-secret use from the relevant OAuth/refresh path before native distribution or write enablement; operator assesses rotation if a deployed bundle exposed a secret. Do not read or copy secret values. |
 
 ## Handoff discipline

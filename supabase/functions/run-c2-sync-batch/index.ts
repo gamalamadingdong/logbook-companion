@@ -702,7 +702,7 @@ async function getBaselineWatts(supabase: SupabaseClient, userId: string) {
 async function hasExistingWorkout(supabase: SupabaseClient, userId: string, externalId: string) {
   const { data, error } = await supabase
     .from('workout_logs')
-    .select('id')
+    .select('id, source')
     .eq('user_id', userId)
     .eq('external_id', externalId)
     .maybeSingle();
@@ -711,41 +711,7 @@ async function hasExistingWorkout(supabase: SupabaseClient, userId: string, exte
     throw new Error(`Failed to check existing workout ${externalId}: ${error.message}`);
   }
 
-  return Boolean(data);
-}
-
-async function findMatchingWorkout(
-  supabase: SupabaseClient,
-  userId: string,
-  summary: Concept2Summary,
-) {
-  const date = new Date(summary.date);
-  const windowMs = 600 * 1000;
-  const minDate = new Date(date.getTime() - windowMs).toISOString();
-  const maxDate = new Date(date.getTime() + windowMs).toISOString();
-
-  const { data, error } = await supabase
-    .from('workout_logs')
-    .select('id, source, external_id, distance_meters, duration_seconds')
-    .eq('user_id', userId)
-    .gte('completed_at', minDate)
-    .lte('completed_at', maxDate);
-
-  if (error || !Array.isArray(data)) {
-    return null;
-  }
-
-  const summarySeconds = summary.time / 10;
-  return data.find((log) => {
-    const distance = typeof log.distance_meters === 'number' ? log.distance_meters : 0;
-    const duration = typeof log.duration_seconds === 'number' ? log.duration_seconds : 0;
-    return Math.abs(distance - summary.distance) <= 100 && Math.abs(duration - summarySeconds) <= 10;
-  }) ?? null;
-}
-
-function shouldUpgrade(existingSource: string | null | undefined, newSource: string) {
-  const priority: Record<string, number> = { concept2: 3, erg_link: 2, manual: 1, unknown: 0 };
-  return (priority[newSource] ?? 0) >= (priority[existingSource ?? 'unknown'] ?? 0);
+  return data as { id: string; source: string | null } | null;
 }
 
 async function matchWorkoutToTemplate(
@@ -874,7 +840,8 @@ async function processWorkoutSummary(
     return 'skipped_filtered' as const;
   }
 
-  if (!webhook && !forceResync && await hasExistingWorkout(supabase, job.user_id, String(summary.id))) {
+  const existingWorkout = !webhook && await hasExistingWorkout(supabase, job.user_id, String(summary.id));
+  if (existingWorkout && (!forceResync || existingWorkout.source !== 'concept2')) {
     await markJobItem(supabase, job, summary, 'skipped_existing');
     return 'skipped_existing' as const;
   }
@@ -943,24 +910,17 @@ async function processWorkoutSummary(
       workoutId = saved.id;
       savedAt = saved.updated_at;
     } else {
-      const match = await findMatchingWorkout(supabase, job.user_id, summary);
-      if (match) {
-        if ((!forceResync && match.external_id === String(summary.id)) || !shouldUpgrade(match.source, 'concept2')) {
-          await markJobItem(supabase, job, summary, 'skipped_existing', {
-            metadata: { matched_log_id: match.id, matched_source: match.source },
-          });
-          return 'skipped_existing' as const;
-        }
-        record.id = match.id;
-      }
+      // Reprocessing may only update the exact Concept2 row owned by this athlete.
+      if (existingWorkout) record.id = existingWorkout.id;
 
       const writeQuery = record.id
-        ? supabase.from('workout_logs').update(record).eq('id', record.id).select('id')
+        ? supabase.from('workout_logs').update(record).eq('id', record.id)
+          .eq('user_id', job.user_id).eq('source', 'concept2').eq('external_id', String(summary.id)).select('id')
         : supabase.from('workout_logs')
-          .upsert(record, { onConflict: 'external_id', ignoreDuplicates: !forceResync })
+          .upsert(record, { onConflict: 'external_id', ignoreDuplicates: true })
           .select('id');
       const { data: upserted, error } = await writeQuery.limit(1);
-      if (!forceResync && !error && !upserted?.length &&
+      if (!record.id && !error && !upserted?.length &&
         await hasExistingWorkout(supabase, job.user_id, String(summary.id))) {
         await markJobItem(supabase, job, summary, 'skipped_existing');
         return 'skipped_existing' as const;

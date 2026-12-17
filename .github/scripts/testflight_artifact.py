@@ -25,10 +25,11 @@ def validate_ipa(metadata, ipa_bytes, run, run_id, build):
             or metadata.get("workflowCommit") != run["head_sha"]
             or metadata.get("bundleId") != BUNDLE_ID
             or metadata.get("concept2Environment") != "development"
-            or metadata.get("sourceBranch") != "staging"
+            or metadata.get("sourceBranch") != "main"
+            or metadata.get("sourceCommit") != run["head_sha"]
             or metadata.get("uploaded") is not False
             or not re.fullmatch(r"[a-f0-9]{40}", metadata.get("sourceCommit", ""))):
-        raise ValueError("Archive provenance does not match the requested staging build.")
+        raise ValueError("Archive provenance does not match the requested main build.")
     with zipfile.ZipFile(io.BytesIO(ipa_bytes)) as ipa:
         manifests = [name for name in ipa.namelist()
                      if name.startswith("Payload/") and name.endswith(".app/Info.plist")
@@ -62,7 +63,7 @@ def main():
     if artifacts["total_count"] != 1:
         raise ValueError("Expected exactly one archive artifact.")
     artifact = artifacts["artifacts"][0]
-    if artifact["expired"] or not artifact["name"].startswith("lc-ios-staging-"):
+    if artifact["expired"] or not artifact["name"].startswith("lc-ios-main-"):
         raise ValueError("The archive artifact is expired or unexpected.")
     archive_bytes = api(f"actions/artifacts/{artifact['id']}/zip")
     digest = "sha256:" + hashlib.sha256(archive_bytes).hexdigest()
@@ -76,7 +77,7 @@ def main():
         metadata = json.loads(archive.read("build-metadata.json"))
         ipa_bytes = archive.read(ipas[0])
     validate_ipa(metadata, ipa_bytes, run, run_id, build)
-    expected_name = f"lc-ios-staging-{metadata['sourceCommit']}-{run_id}-{run['run_attempt']}"
+    expected_name = f"lc-ios-main-{metadata['sourceCommit']}-{run_id}-{run['run_attempt']}"
     if artifact["name"] != expected_name:
         raise ValueError("Artifact name does not match archive provenance.")
     destination = Path(os.environ["RUNNER_TEMP"]) / "lc-testflight"
@@ -87,7 +88,7 @@ def main():
         stream.write(f"## Verified TestFlight input\n- Archive run: `{run_id}`\n")
         stream.write(f"- Bundle: `{BUNDLE_ID}`\n- Build: `{build}`\n")
         stream.write(f"- Artifact SHA-256: `{digest}`\n- IPA SHA-256: `{hashlib.sha256(ipa_bytes).hexdigest()}`\n")
-    print("PASS: exact staging IPA and provenance verified; no rebuild or signing change.")
+    print("PASS: exact main IPA and provenance verified; no rebuild or signing change.")
 
 
 if __name__ == "__main__":

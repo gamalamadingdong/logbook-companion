@@ -8,8 +8,8 @@ from testflight_artifact import BUNDLE_ID, validate_ipa, validate_run
 
 RUN = {"id": 123, "run_attempt": 1, "head_sha": "a" * 40, "conclusion": "success",
        "event": "workflow_dispatch", "head_branch": "main", "path": ".github/workflows/ios-beta-archive.yml"}
-META = {"runId": "123", "runAttempt": "1", "workflowCommit": "a" * 40, "sourceCommit": "b" * 40,
-        "sourceBranch": "staging", "bundleId": BUNDLE_ID, "version": "1.0", "build": "456",
+META = {"runId": "123", "runAttempt": "1", "workflowCommit": "a" * 40, "sourceCommit": "a" * 40,
+        "sourceBranch": "main", "bundleId": BUNDLE_ID, "version": "1.0", "build": "456",
         "concept2Environment": "development", "uploaded": False}
 
 
@@ -36,7 +36,7 @@ class ArtifactTests(unittest.TestCase):
 
     def test_rejects_wrong_provenance(self):
         for field, value in [("build", "999"), ("runId", "999"), ("uploaded", True),
-                             ("sourceBranch", "main"), ("sourceCommit", "bad"),
+                             ("sourceBranch", "staging"), ("sourceCommit", "b" * 40), ("sourceCommit", "bad"),
                              ("workflowCommit", "c" * 40), ("runAttempt", "2"),
                              ("bundleId", "other"), ("concept2Environment", "production")]:
             with self.subTest(field=field), self.assertRaises(ValueError):

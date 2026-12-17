@@ -12,7 +12,7 @@ on:
         required: true
         type: string
       confirm_upload:
-        description: Upload this verified staging build to App Store Connect (not public release)
+        description: Upload this verified main build to App Store Connect (not public release)
         required: true
         default: false
         type: boolean

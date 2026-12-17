@@ -95,7 +95,7 @@ class ProfileTests(unittest.TestCase):
 
     def test_archive_recipe_scopes_signing_to_app_target(self):
         recipe = (Path(__file__).resolve().parents[1] / "workflows" / "ios-beta-archive.yml").read_text(encoding="utf-8")
-        archive = recipe.split("- name: Archive staging application", 1)[1].split("- name:", 1)[0]
+        archive = recipe.split("- name: Archive the mobile application", 1)[1].split("- name:", 1)[0]
         for global_setting in [
             "PROVISIONING_PROFILE_SPECIFIER=", "PROVISIONING_PROFILE=",
             "CODE_SIGN_STYLE=", "CODE_SIGN_IDENTITY=", "DEVELOPMENT_TEAM=",

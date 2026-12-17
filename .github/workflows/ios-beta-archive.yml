@@ -35,12 +35,6 @@ jobs:
           ruby -rxcodeproj -e 'puts "CocoaPods project editor is available."'
           cp .github/scripts/ios_signing.py "$RUNNER_TEMP/lc-ios-signing.py"
 
-      - name: Checkout staging application without promoting main
-        uses: actions/checkout@v4
-        with:
-          ref: staging
-          persist-credentials: false
-
       - name: Select Xcode
         uses: maxim-lobanov/setup-xcode@v1
         with:
@@ -72,7 +66,7 @@ jobs:
           const config = fs.readFileSync('capacitor.config.ts', 'utf8');
           const project = fs.readFileSync('ios/App/App.xcodeproj/project.pbxproj', 'utf8');
           if (!config.includes(`appId: '${id}'`) || config.includes('url:')) {
-            throw new Error('Staging must contain the registered native identity and bundled assets.');
+            throw new Error('The release source must contain the registered native identity and bundled assets.');
           }
           const bundleIds = [...project.matchAll(/PRODUCT_BUNDLE_IDENTIFIER = ([^;]+);/g)].map(match => match[1]);
           if (bundleIds.length !== 2 || bundleIds.some(value => value !== id)) {
@@ -80,10 +74,11 @@ jobs:
           }
           const scripts = JSON.parse(fs.readFileSync('package.json', 'utf8')).scripts;
           if (!scripts['mobile:build']?.includes('vite build --mode mobile')) {
-            throw new Error('Merge the reviewed native-auth source into staging before archiving.');
+            throw new Error('The release source must contain the reviewed mobile build script.');
           }
           JS
-          echo "SOURCE_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          echo "SOURCE_SHA=$GITHUB_SHA" >> "$GITHUB_ENV"
           echo "IOS_BUILD_NUMBER=$(date -u +%s)" >> "$GITHUB_ENV"
 
       - name: Install locked application dependencies
@@ -105,10 +100,26 @@ jobs:
       - name: Validate the generated native configuration
         run: |
           node --input-type=module <<'JS'
+          import crypto from 'node:crypto';
           import fs from 'node:fs';
+          const expectedKeyFile = fs.readFileSync('.capgo_key_v2.pub');
+          const expectedFingerprint = 'ecdfe83ab9deee3bb0c74af3bc2bceeca90a5495f7a5e910f857a8fad7e36b97';
+          if (crypto.createHash('sha256').update(expectedKeyFile).digest('hex') !== expectedFingerprint) {
+            throw new Error('The committed LC OTA trust key fingerprint changed.');
+          }
           const config = JSON.parse(fs.readFileSync('ios/App/App/capacitor.config.json', 'utf8'));
           if (config.appId !== process.env.LC_BUNDLE_ID || config.server?.url !== undefined) {
             throw new Error('The native app must use the registered identity and bundled assets, not a remote server.');
+          }
+          const updater = config.plugins?.CapacitorUpdater;
+          if (updater?.autoUpdate !== 'onlyDownload' || updater?.directUpdate !== false) {
+            throw new Error('The native updater must download only; LC schedules activation after workout-safe backgrounding.');
+          }
+          if (updater?.updateUrl !== 'https://updates.logbook.readyall.org/updates/beta') {
+            throw new Error('The native updater is not pinned to the reviewed LC beta endpoint.');
+          }
+          if (updater?.publicKey?.trim() !== expectedKeyFile.toString('utf8').trim()) {
+            throw new Error('The native archive does not contain the reviewed LC OTA trust key.');
           }
           JS
 
@@ -178,7 +189,7 @@ jobs:
           puts 'Configured manual signing for App/Release only; Pods settings are unchanged.'
           RUBY
 
-      - name: Archive staging application
+      - name: Archive the mobile application
         working-directory: ios/App
         run: |
           set -euo pipefail
@@ -231,22 +242,22 @@ jobs:
                   raise SystemExit("Exported IPA contains an unexpected native runtime configuration.")
           metadata = {
               "bundleId": info["CFBundleIdentifier"], "version": info["CFBundleShortVersionString"],
-              "build": info["CFBundleVersion"], "sourceBranch": "staging",
+              "build": info["CFBundleVersion"], "sourceBranch": "main",
               "sourceCommit": os.environ["SOURCE_SHA"], "workflowCommit": os.environ["WORKFLOW_SHA"],
               "runId": os.environ["GITHUB_RUN_ID"], "runAttempt": os.environ["GITHUB_RUN_ATTEMPT"],
               "concept2Environment": "development", "uploaded": False,
           }
           (export / "build-metadata.json").write_text(json.dumps(metadata, indent=2), encoding="utf-8")
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as stream:
-              stream.write("## Signed staging archive (not uploaded)\n")
+              stream.write("## Signed iOS archive (not uploaded)\n")
               stream.write(f"- App: `{metadata['bundleId']}`\n- Version/build: `{metadata['version']} / {metadata['build']}`\n")
-              stream.write(f"- Staging commit: `{metadata['sourceCommit']}`\n")
+              stream.write(f"- Source commit: `{metadata['sourceCommit']}`\n")
               stream.write("- TestFlight upload and installed-device authentication remain separate approval/evidence gates.\n")
           PY
 
       - uses: actions/upload-artifact@v4
         with:
-          name: lc-ios-staging-${{ env.SOURCE_SHA }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: lc-ios-main-${{ env.SOURCE_SHA }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/lc-ios-export/*.ipa
             ${{ runner.temp }}/lc-ios-export/build-metadata.json

@@ -7,6 +7,7 @@ import {
     createWorkoutSearchController,
     filterWorkoutsByActivityCategory,
     formatAveragePace,
+    formatWorkoutPace,
     formatRelativeWorkoutDay,
     formatWorkoutSearchSummary,
     getActivityCategory,
@@ -76,6 +77,12 @@ describe('calculateVisibleWorkoutTotals', () => {
             { distance: 2000, time: 4800 },
             { distance: 1500, time: 3600 },
         ])).toEqual({ count: 2, distance: 3500, duration: 8400 });
+    });
+
+    it('uses total meters rowed when measured recovery distance is available', () => {
+        expect(calculateVisibleWorkoutTotals([
+            { distance: 1000, totalDistance: 1400, time: 2400 },
+        ])).toEqual({ count: 1, distance: 1400, duration: 2400 });
     });
 
     it('ignores missing and non-numeric durations without producing NaN', () => {
@@ -149,6 +156,33 @@ describe('createWorkoutSearchController', () => {
     });
 });
 
+describe('manual workout pace', () => {
+    it('shows measured work pace rather than elapsed pace for a full interval result', () => {
+        const workout = {
+            id: 'manual-intervals', date: '2026-09-18', distance: 1000, durationSeconds: 300,
+            name: '2x500m', raw_data: { source: 'general_manual_entry', completed_result: {
+                activity: 'indoor_row', detailCoverage: 'full', workTimeSeconds: 240,
+                segments: [
+                    { role: 'work', distanceMeters: 500, durationSeconds: 120 },
+                    { role: 'rest', durationSeconds: 60 },
+                    { role: 'work', distanceMeters: 500, durationSeconds: 120 },
+                ],
+            } },
+        };
+        expect(formatWorkoutPace(workout)).toBe('2:00.0/500m');
+    });
+    it('uses a kilometre for runs and bike ergs and avoids inventing pace for other activities', () => {
+        const manual = (activity: string) => ({
+            id: 'workout-1', db_id: 'workout-1', date: '2026-09-18', distance: 5000, durationSeconds: 1500,
+            name: 'Manual workout', raw_data: { source: 'general_manual_entry', completed_result: { activity } },
+        });
+        expect(formatWorkoutPace(manual('run'))).toBe('5:00.0/km');
+        expect(formatWorkoutPace(manual('bike_erg'))).toBe('5:00.0/km');
+        expect(formatWorkoutPace(manual('other'))).toBe('–');
+        expect(formatWorkoutPace(manual('indoor_row'))).toBe('2:30.0/500m');
+    });
+});
+
 describe('formatAveragePace', () => {
     it('formats a representative average pace from numeric duration seconds and distance', () => {
         expect(formatAveragePace(2000, 480)).toBe('2:00.0/500m');
@@ -210,7 +244,7 @@ describe('RecentWorkouts responsive presentations', () => {
             month: 'short', day: 'numeric', year: 'numeric',
         });
 
-        expect(markup).toContain('class="space-y-3 md:hidden"');
+        expect(markup).toContain('md:hidden');
         expect(markup).toContain('class="hidden md:block"');
         expect(markup).toContain(formattedDate);
         expect(markup.match(/>today</g)).toHaveLength(2);
@@ -220,6 +254,51 @@ describe('RecentWorkouts responsive presentations', () => {
         expect(markup).toContain('RWN: 4x500m/2:00r');
         expect(markup).toContain('href="/workout/mobile-workout-1"');
         expect(markup.match(/href="\/workout\/mobile-workout-1"/g)).toHaveLength(2);
+        // The whole mobile row is the link, so it carries its own label rather
+        // than repeating a button beside every entry.
+        expect(markup).toContain('aria-label="Analyze 4 x 500m"');
+        // Pace is the number rowers compare and was missing from the phone view.
+        expect(markup).toContain('2:00.0/500m');
+    });
+});
+
+describe('RecentWorkouts mobile row content', () => {
+    const baseWorkout = {
+        id: 'row-1',
+        date: new Date().toISOString(),
+        distance: 1500,
+        name: '1500m',
+        time: 4800,
+        time_formatted: '8:00.0',
+        type: 'rower',
+    };
+
+    const render = (workout: typeof baseWorkout) => renderToStaticMarkup(
+        <MemoryRouter>
+            <RecentWorkouts workouts={[workout]} currentPage={0} hasMore={false} onPageChange={vi.fn()} />
+        </MemoryRouter>,
+    );
+
+    /** Only the phone list, so desktop columns and totals do not skew counts. */
+    const mobileSection = (markup: string) => {
+        const start = markup.indexOf('md:hidden');
+        const end = markup.indexOf('class="hidden md:block"');
+        return markup.slice(start, end);
+    };
+
+    it('does not repeat the distance when the name already states it', () => {
+        vi.stubGlobal('window', { clearTimeout: vi.fn() });
+        // A piece named after its distance rendered "1500m" twice in a row that
+        // has little space to spare.
+        const markup = mobileSection(render({ ...baseWorkout, distance: 1500, name: '1500m' }));
+        expect(markup.match(/>1500m</g)).toHaveLength(1);
+    });
+
+    it('keeps the distance when it differs from the name', () => {
+        vi.stubGlobal('window', { clearTimeout: vi.fn() });
+        const markup = mobileSection(render({ ...baseWorkout, distance: 2000, name: '4 x 500m' }));
+        expect(markup).toContain('4 x 500m');
+        expect(markup).toContain('2000m');
     });
 });
 

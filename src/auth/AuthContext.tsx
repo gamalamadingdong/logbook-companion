@@ -2,6 +2,12 @@ import { useEffect, useState, useCallback, useRef, type ReactNode } from 'react'
 import type { User, Session } from '@supabase/supabase-js'
 import { supabase, type UserProfile } from '../services/supabase'
 import { AuthContext } from './authContextDef'
+import { legacyConcept2Enabled } from '../services/concept2Environment'
+import { Capacitor } from '@capacitor/core'
+import { nativeAuthCallbackUrl } from '../services/nativeNavigation'
+import { nativeConcept2Auth } from '../services/concept2Auth'
+import { toast } from 'sonner'
+import { recordDiagnostic } from '../services/appDiagnostics'
 
 /** How long to wait for initial session before giving up (ms) */
 const SESSION_TIMEOUT_MS = 15_000
@@ -19,16 +25,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const isGuestMode = useRef(false);
 
   // Legacy C2 Token (Keep for now to avoid breaking sync immediately)
-  const [c2Token] = useState<string | null>(localStorage.getItem('concept2_token'));
+  const [c2Token] = useState<string | null>(legacyConcept2Enabled ? localStorage.getItem('concept2_token') : null);
 
   /** Manually clear a stuck/stale session — exposed to UI as escape hatch */
   const clearStaleSession = useCallback(async () => {
     console.warn('Manually clearing stale session')
-    // Remove Supabase auth keys from localStorage directly
-    const keysToRemove = Object.keys(localStorage).filter(k => k.startsWith('sb-'))
-    keysToRemove.forEach(k => localStorage.removeItem(k))
-    // Also call signOut to clean up internal state
-    await supabase.auth.signOut().catch(() => { /* ignore */ })
+    if (Capacitor.isNativePlatform()) {
+      try {
+        await nativeConcept2Auth.clear()
+        const { error } = await supabase.auth.signOut({ scope: 'local' })
+        if (error) throw error
+      } catch {
+        toast.error('Could not clear the mobile session. Check your connection and try again.')
+        return
+      }
+    } else {
+      // Remove Supabase auth keys from localStorage directly
+      const keysToRemove = Object.keys(localStorage).filter(k => k.startsWith('sb-'))
+      keysToRemove.forEach(k => localStorage.removeItem(k))
+      // Also call signOut to clean up internal state
+      await supabase.auth.signOut().catch(() => { /* ignore */ })
+    }
     setSession(null)
     setUser(null)
     setProfile(null)
@@ -105,11 +122,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Restore C2 tokens from database to localStorage
   const restoreC2Tokens = useCallback(async (userId: string) => {
+    if (!legacyConcept2Enabled) {
+      ['concept2_token', 'concept2_refresh_token', 'concept2_expires_at'].forEach(key => localStorage.removeItem(key));
+      return;
+    }
     try {
-      const localToken = localStorage.getItem('concept2_token');
-      const localRefreshToken = localStorage.getItem('concept2_refresh_token');
-      const localExpiresAt = localStorage.getItem('concept2_expires_at');
-
       const { data, error } = await supabase
         .from('user_integrations')
         .select('concept2_token, concept2_refresh_token, concept2_expires_at')
@@ -121,39 +138,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return;
       }
 
-      const dbToken = data?.concept2_token;
-      const dbRefreshToken = data?.concept2_refresh_token;
-      const dbExpiresAt = data?.concept2_expires_at;
-
-      if (dbToken) {
-        localStorage.setItem('concept2_token', dbToken);
-      }
-      if (dbRefreshToken) {
-        localStorage.setItem('concept2_refresh_token', dbRefreshToken);
-      }
-      if (dbExpiresAt) {
-        localStorage.setItem('concept2_expires_at', dbExpiresAt);
-      }
-
-      // Self-heal path: if DB has missing Concept2 fields but local storage has values,
-      // persist local values so future sessions restore correctly.
-      const shouldBackfillToken = !dbToken && !!localToken;
-      const shouldBackfillRefresh = !dbRefreshToken && !!localRefreshToken;
-      const shouldBackfillExpiry = !dbExpiresAt && !!localExpiresAt;
-
-      if (shouldBackfillToken || shouldBackfillRefresh || shouldBackfillExpiry) {
-        const { error: upsertErr } = await supabase
-          .from('user_integrations')
-          .upsert({
-            user_id: userId,
-            concept2_token: localToken,
-            concept2_refresh_token: localRefreshToken,
-            concept2_expires_at: localExpiresAt
-          }, { onConflict: 'user_id' });
-
-        if (upsertErr) {
-          console.error('Error backfilling C2 tokens to database:', upsertErr);
-        }
+      // A disconnect on another device must win over cached browser credentials.
+      for (const key of ['concept2_token', 'concept2_refresh_token', 'concept2_expires_at'] as const) {
+        const value = data?.[key];
+        if (value) localStorage.setItem(key, value);
+        else localStorage.removeItem(key);
       }
 
       // Notify any listeners (Sync page, status badges) that token state may have changed.
@@ -169,9 +158,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     // 1. Check Initial Session
     const getInitialSession = async () => {
+      const startedAt = Date.now()
       try {
         const { data: { session }, error } = await supabase.auth.getSession()
         if (error) {
+          recordDiagnostic('auth', 'AUTH_SESSION_ERROR', 'Initial session check returned an error', {
+            level: 'error', durationMs: Date.now() - startedAt,
+          })
           // Session check returned an error — but DON'T nuke the session.
           // It could be a transient network issue. Let onAuthStateChange handle recovery.
           console.warn('Session check error (non-fatal):', error.message)
@@ -181,16 +174,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           return
         }
         if (session?.user) {
+          recordDiagnostic('auth', 'AUTH_SESSION_READY', 'Initial authenticated session restored', {
+            durationMs: Date.now() - startedAt,
+          })
           setSession(session)
           setUser(session.user)
           setLoading(false)
           fetchProfile(session.user.id)
           restoreC2Tokens(session.user.id).finally(() => setTokensReady(true))
         } else {
+          recordDiagnostic('auth', 'AUTH_SESSION_EMPTY', 'Initial session check completed without a session', {
+            durationMs: Date.now() - startedAt,
+          })
           setTokensReady(true) // No user, no tokens to restore
           setLoading(false)
         }
       } catch (err) {
+        recordDiagnostic('auth', 'AUTH_SESSION_FAILURE', 'Initial session check could not complete', {
+          level: 'error', durationMs: Date.now() - startedAt,
+        })
         // Network error during session check — DON'T clear session.
         // It may still be valid once connectivity is restored.
         console.warn('Network error checking session (non-fatal):', err)
@@ -205,6 +207,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const safetyTimeout = setTimeout(() => {
       setLoading(prev => {
         if (prev) {
+          recordDiagnostic('auth', 'AUTH_SESSION_TIMEOUT', 'Initial session check exceeded the safety timeout', {
+            level: 'warning', durationMs: SESSION_TIMEOUT_MS,
+          })
           console.warn(`Session check timed out after ${SESSION_TIMEOUT_MS}ms — unlocking UI (session preserved)`)
           setTokensReady(true)
           return false
@@ -250,7 +255,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // --- Auth Actions ---
 
   const signUp = async (email: string, password: string, displayName: string) => {
-    const { data, error } = await supabase.auth.signUp({ email, password })
+    const { data, error } = await supabase.auth.signUp({ email, password,
+      ...(Capacitor.isNativePlatform() ? { options: { emailRedirectTo: nativeAuthCallbackUrl() } } : {}),
+    })
     if (error) throw error
     if (data.user) {
       // Optimistic profile creation
@@ -264,6 +271,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   const signOut = async () => {
+    if (Capacitor.isNativePlatform()) {
+      try {
+        await nativeConcept2Auth.clear()
+        const { error } = await supabase.auth.signOut({ scope: 'local' })
+        if (error) throw error
+        for (const key of ['concept2_token', 'concept2_refresh_token', 'concept2_expires_at']) localStorage.removeItem(key)
+        setSession(null)
+        setUser(null)
+        setProfile(null)
+        setIsCoachRole(false)
+        setTokensReady(true)
+        isGuestMode.current = false
+      } catch {
+        toast.error('Could not sign out. Check your connection and try again.')
+      }
+      return
+    }
     try {
       await supabase.auth.signOut()
     } catch (error) {
@@ -283,7 +307,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const resetPassword = async (email: string) => {
     const { error } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: `${window.location.origin}/reset-password`,
+      redirectTo: Capacitor.isNativePlatform()
+        ? nativeAuthCallbackUrl('/reset-password')
+        : `${window.location.origin}/auth/callback?next=${encodeURIComponent('/reset-password')}`,
     })
     if (error) throw error
   }

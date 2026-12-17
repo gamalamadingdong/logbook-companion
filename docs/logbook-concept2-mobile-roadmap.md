@@ -5,20 +5,22 @@
 Start with [the Concept2/mobile index](concept2-mobile/README.md), then choose an independent track:
 
 - [Publishing specification and implementation plan](concept2-mobile/publishing.md): owned capture identity and provenance, actual completed data, exact-ID import preservation, uncertain POST recovery, and the first manual single-workout development slice.
-- [Mobile delivery specification and implementation plan](concept2-mobile/mobile-delivery.md): Apple app registration/signing checklist, independent Capacitor/TestFlight foundation, and GitHub Actions plus self-hosted Capgo/Vercel OTA integrity, compatibility and rollback.
+- [Mobile delivery specification and status](concept2-mobile/mobile-delivery.md): merged Capacitor Android/iOS projects and unsigned native CI, followed by installed-device proof, signing/TestFlight/Play delivery, and self-hosted Capgo/Vercel OTA integrity and rollback.
+- [PM5 evidence pipeline](concept2-mobile/pm5-evidence-pipeline.md): PM5 characteristics, capture v2, the deterministic evidence validator, Concept2 splits/`stroke_data` projection, LC ingestion, and development-API proof. This is the current pre-device track.
+- [Mobile UX foundation](mobile-ux-foundation.md): athlete flow, bottom navigation, five-state PM5 surface, and route-by-route mobile adaptation classification. This is the parallel pre-device track.
 
-These bounded plans define the first implementation gates. Broader workout mapping, automatic publication and embedded PM5 capture below remain subsequent roadmap work, not prerequisites for the first manual fixed-distance publication or Apple archive. All implementation and operator checkboxes are proposed; no API approval, native build or live update was verified by this documentation pass. Appflow is retired for cost and is not part of the delivery path.
+These bounded documents define the next evidence gates. Manual development publication, shared RWN/ErgLink packages, direct LC PM5 programming, Capacitor projects, unsigned Android/iOS compilation, capture v2, deterministic evidence validation, exact Concept2 projection, LC capture ingestion, and development-API projection proof now exist. Physical capture-v2 confirmation, production API approval, signed distribution, and live updates remain. Appflow is retired for cost and is not part of the delivery path.
 
 ## Status
 
-Proposed direction, with a bounded first-release plan below. This is not one combined implementation assignment: Concept2 publishing and the mobile delivery foundation can ship independently. Native PM5 integration and richer capture are later milestones.
+Checkpoint through LC PR #204: E0–E5 are recorded complete and mobile UX M1–M4 is implemented. M5 routing is merged, but the flaky emulator job was removed and native CI is manual-only. The current native-auth branch implements development-first secure sessions and browser returns; rollout and installed-device proof remain. E6 physical PM5 confirmation, production approval/cutover, signing, and OTA are separate gates. Use the active context and bounded delivery document for current implementation evidence rather than treating the older sequencing below as a fresh backlog.
 
 This document captures the intended relationship between:
 
 * Logbook Companion (LC)
 * ErgLink (EL)
 * Concept2 Logbook
-* the future Logbook Companion mobile application
+* the Logbook Companion Capacitor mobile application
 
 The goal is to finish several pieces of infrastructure that already exist in partial form and make the boundaries between the projects explicit.
 
@@ -32,7 +34,7 @@ The broader ecosystem should separate three concerns:
 describes a rowing workout.
 
 **ErgLink**
-communicates with the rowing machine and captures high-fidelity PM5 data.
+provides the shared monitor-driver/PM5 package and remains a browser hardware-development/boathouse harness.
 
 **Logbook Companion**
 stores, organizes, analyzes, schedules, and publishes rowing training data.
@@ -45,23 +47,20 @@ The intended workflow is:
 Workout Library / RWN
         |
         v
-Logbook Companion
+Logbook Companion mobile
         |
-        | workout prescription
+        | @readyall/rwn translation
+        | @readyall/erglink PM5 driver
         v
-     ErgLink
-        |
-        | CSAFE / BLE
-        v
-       PM5
+PM5 via local CSAFE / BLE
         |
         | live telemetry
         | strokes
         | future force data
         v
-     ErgLink
+PM5CompletedCaptureV2
         |
-        | completed workout
+        | validatePm5Capture
         v
 Logbook Companion
         |
@@ -73,7 +72,7 @@ Logbook Companion
              Concept2 Logbook
 ```
 
-This makes LC the system coordinating the overall workout lifecycle while preserving ErgLink as a useful standalone PM5 integration layer.
+This makes LC the system coordinating the overall workout lifecycle while preserving ErgLink as both a reusable device package and a useful standalone hardware harness.
 
 ---
 
@@ -465,22 +464,21 @@ Primary endpoint:
 POST /api/users/me/results
 ```
 
-Test at minimum:
+For the device-free production-approval evidence package, test at minimum:
 
-* Just Row
 * fixed distance
 * fixed time
 * fixed-distance intervals
 * fixed-time intervals
 * variable intervals
-* HR data
-* stroke data
 * workouts with rest
 * duplicate submission behavior
 * invalid payload behavior
 * token expiration and refresh
 
 Concept2 recommends using its Online Validator when developing workout uploads, particularly interval workouts.
+
+Just Row, PM5-derived HR/stroke detail, richer aggregates, targets/metadata and additional machine types are later vertical-slice tests unless Concept2 explicitly requires them for approval. Synthetic canonical fixtures may prove provider mapping; they must not be labeled as real PM5 captures.
 
 ## Step 5: Validate OAuth and reconnect behavior
 
@@ -497,7 +495,10 @@ Test:
 
 ## Step 6: Request production approval
 
-Once write integration works against the development Logbook, contact Concept2 requesting approval to use the live API for result creation.
+Use two contacts rather than guessing at an unpublished checklist:
+
+1. **Requirements inquiry now:** describe the proven fixed-distance development flow and ask whether Concept2 expects specific additional shapes, Online Validator output or payload samples.
+2. **Formal approval request after the compact matrix:** submit fixed-distance, fixed-time and representative interval/duplicate/invalid/refresh evidence and request production result-creation approval.
 
 Concept2's API documentation currently directs API questions to:
 
@@ -521,7 +522,7 @@ The approval request should therefore clearly describe:
 * live application URL
 * developer contact information
 
-Unless Concept2 gives additional instructions, this email should be treated as the formal handoff from development testing to production approval.
+Provider permission allows LC to prepare a production rollout; it does not itself enable writes. Source-controlled production replacement, operator approval, backup/rollback and one bounded smoke path remain separate gates.
 
 ---
 

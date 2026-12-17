@@ -1,32 +1,59 @@
+import { connectConcept2 } from '../services/concept2Auth';
 import React, { useState, useEffect, useCallback } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
-import { Blocks, LogOut, Menu, X, Waves, Home, TrendingUp, Database, Link as LinkIcon, Settings, MessageSquare, BookOpen, Users, Library, Search, RefreshCw } from 'lucide-react';
+import { Blocks, Bluetooth, Bug, LogOut, Waves, Home, TrendingUp, Database, Link as LinkIcon, Settings, MessageSquare, BookOpen, Users, Library, Search, Plus, RefreshCw } from 'lucide-react';
 import { useConcept2SyncStatus } from '../hooks/useConcept2SyncStatus';
 import { NotificationBell } from './NotificationBell';
 import { FeedbackModal } from './FeedbackModal';
 import { ReconnectPrompt } from './ReconnectPrompt';
 import { CommandPalette } from './CommandPalette';
+import { MobileBottomNavigation } from './MobileBottomNavigation';
+import { AccountSheet, MobileNavigationDrawer } from './MobileNavigationDrawer';
+import { PM5ConnectionPill } from './PM5ConnectionPill';
 import { Button } from './ui';
 import { supabase } from '../services/supabase';
+import { appDiagnosticsEnabled } from '../services/appDiagnostics';
 
 interface LayoutProps {
     children: React.ReactNode;
 }
 
+/** Titles shown in the mobile header where the sidebar label reads differently. */
+const mobileTitleOverrides: Record<string, string> = {
+    '/pm5': 'Train',
+};
+
 export const Layout: React.FC<LayoutProps> = ({ children }) => {
-    const { logout, profile, user, isAdmin } = useAuth();
+    const { logout, profile, user, isAdmin, isCoach } = useAuth();
     const location = useLocation();
     const { status: syncStatus, inProgress: syncingConcept2, error: syncError } = useConcept2SyncStatus();
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+    const [accountSheetOpen, setAccountSheetOpen] = useState(false);
     const [feedbackOpen, setFeedbackOpen] = useState(false);
     const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
     const [newFeedbackCount, setNewFeedbackCount] = useState(0);
+
+    // Close mobile surfaces whenever the route changes, including hardware Back
+    // and deep links, so a destination is never rendered beneath an open sheet.
+    useEffect(() => {
+        setMobileMenuOpen(false);
+        setAccountSheetOpen(false);
+        setCommandPaletteOpen(false);
+    }, [location.pathname]);
+
+    const openSearch = useCallback(() => {
+        setMobileMenuOpen(false);
+        setAccountSheetOpen(false);
+        setCommandPaletteOpen(true);
+    }, []);
 
     // Cmd+K / Ctrl+K to toggle command palette
     const handleKeyDown = useCallback((e: KeyboardEvent) => {
         if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
             e.preventDefault();
+            setMobileMenuOpen(false);
+            setAccountSheetOpen(false);
             setCommandPaletteOpen(prev => !prev);
         }
     }, []);
@@ -61,6 +88,8 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
 
     const links = [
         { path: '/', label: 'Log Dashboard', icon: Home },
+        { path: '/completed-workout/new', label: 'Add completed workout', icon: Plus },
+        { path: '/pm5', label: 'Connect PM5', icon: Bluetooth },
         { path: '/analytics', label: 'Analysis', icon: TrendingUp },
         { path: '/sync', label: 'Sync Data', icon: Database },
         { path: '/library', label: 'Training Library', icon: Library },
@@ -68,6 +97,7 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
         { path: '/team-management', label: 'Team Management', icon: Users },
         { path: '/training-block', label: 'Training Block', icon: Blocks },
         { path: '/docs', label: 'Documentation', icon: BookOpen },
+        ...(appDiagnosticsEnabled ? [{ path: '/diagnostics', label: 'Diagnostics', icon: Bug }] : []),
         ...(isAdmin ? [
             { path: '/feedback', label: 'Feedback', icon: MessageSquare }
         ] : [])
@@ -79,6 +109,15 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
         }
         return location.pathname.startsWith(path);
     };
+
+    const mobileScreenTitle = (() => {
+        if (location.pathname === '/') return 'Logbook Companion';
+        const override = Object.keys(mobileTitleOverrides)
+            .find(path => location.pathname.startsWith(path));
+        if (override) return mobileTitleOverrides[override];
+        const match = links.find(link => link.path !== '/' && location.pathname.startsWith(link.path));
+        return match?.label ?? 'Logbook Companion';
+    })();
 
     return (
         <div className="min-h-screen bg-neutral-950 text-white font-sans flex flex-col md:flex-row">
@@ -127,7 +166,7 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
                 <nav className="flex-1 p-4 space-y-2 overflow-y-auto">
                     <button
                         type="button"
-                        onClick={() => setCommandPaletteOpen(true)}
+                        onClick={openSearch}
                         className="flex items-center gap-3 px-4 py-2.5 w-full text-left text-neutral-500 hover:text-neutral-300 hover:bg-neutral-800/50 rounded-lg transition-all mb-1 border border-neutral-800 border-dashed"
                     >
                         <Search size={16} />
@@ -164,10 +203,7 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
                         <button
                             type="button"
                             onClick={() => {
-                                const client_id = import.meta.env.VITE_CONCEPT2_CLIENT_ID;
-                                const redirect_uri = `${window.location.origin}/callback`;
-                                const scope = 'user:read,results:write';
-                                window.location.href = `https://log.concept2.com/oauth/authorize?client_id=${client_id}&scope=${scope}&response_type=code&redirect_uri=${redirect_uri}`;
+                                void connectConcept2();
                             }}
                             className="flex items-center gap-3 px-4 py-3 w-full text-left text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10 rounded-lg transition-all"
                         >
@@ -204,71 +240,50 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
             </aside>
 
             {/* Mobile Header */}
-            <div className="md:hidden flex items-center justify-between p-4 bg-neutral-900 border-b border-neutral-800 sticky top-0 z-50">
-                <div className="flex items-center gap-3 min-w-0 flex-1">
-                    <div className="w-8 h-8 rounded-full bg-emerald-900/30 text-emerald-500 flex items-center justify-center font-bold text-sm border border-emerald-500/20 shrink-0">
-                        {(profile?.display_name || user?.email || 'U').charAt(0).toUpperCase()}
+            <div className="md:hidden flex items-center justify-between gap-2 p-4 bg-neutral-900 border-b border-neutral-800 sticky top-0 z-50">
+                <div className="flex items-center gap-2 min-w-0 flex-1">
+                    <div className="p-1.5 bg-emerald-500/10 rounded-lg text-emerald-500 shrink-0">
+                        <Waves size={18} />
                     </div>
                     <span className="font-bold text-lg truncate">
-                        {profile?.display_name || 'Logbook Companion'}
+                        {mobileScreenTitle}
                     </span>
                 </div>
-                <Button variant="ghost" onClick={() => setCommandPaletteOpen(true)} aria-label="Search your training" className="min-h-11 min-w-11 shrink-0 !p-2">
-                    <Search size={22} />
-                </Button>
-                {user && (
-                    <div className="shrink-0 mr-1">
-                        <NotificationBell variant="icon" align="right" />
-                    </div>
-                )}
-                <button
-                    type="button"
-                    onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-                    className="p-2 text-neutral-400 hover:text-white shrink-0"
-                    aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
-                >
-                    {mobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
-                </button>
+                <div className="flex items-center gap-1 shrink-0">
+                    <Button variant="ghost" onClick={openSearch} aria-label="Search your training" aria-haspopup="dialog" aria-expanded={commandPaletteOpen} className="min-h-11 min-w-11 shrink-0 !p-2">
+                        <Search size={22} aria-hidden="true" />
+                    </Button>
+                    {user && <NotificationBell variant="icon" align="right" />}
+                    <button
+                        type="button"
+                        onClick={() => setAccountSheetOpen(true)}
+                        aria-haspopup="dialog"
+                        aria-expanded={accountSheetOpen}
+                        aria-label="Account menu"
+                        className="w-9 h-9 rounded-full bg-emerald-900/30 text-emerald-500 flex items-center justify-center font-bold text-sm border border-emerald-500/20 focus:outline-none focus:ring-2 focus:ring-focus"
+                    >
+                        {(profile?.display_name || user?.email || 'U').charAt(0).toUpperCase()}
+                    </button>
+                </div>
             </div>
 
-            {/* Mobile Menu Overlay */}
-            {mobileMenuOpen && (
-                <div className="md:hidden fixed inset-0 z-40 bg-neutral-950/95 pt-20 px-6 backdrop-blur-sm animate-in fade-in slide-in-from-top-4 duration-200 overflow-y-auto">
-                    <nav className="space-y-4 pb-8">
-                        {links.map(link => {
-                            const Icon = link.icon;
-                            return (
-                                <Link
-                                    key={link.path}
-                                    to={link.path}
-                                    onClick={() => setMobileMenuOpen(false)}
-                                    className={`flex items-center gap-4 px-4 py-4 rounded-xl text-lg ${isLinkActive(link.path)
-                                        ? 'bg-neutral-800 text-white font-bold'
-                                        : 'text-neutral-400'
-                                        }`}
-                                >
-                                    <Icon size={24} />
-                                    {link.label}
-                                </Link>
-                            );
-                        })}
-                        <button
-                            type="button"
-                            onClick={() => {
-                                setMobileMenuOpen(false);
-                                logout();
-                            }}
-                            className="flex items-center gap-4 px-4 py-4 w-full text-left text-red-400 text-lg border-t border-neutral-800 mt-4"
-                        >
-                            <LogOut size={24} />
-                            Sign Out
-                        </button>
-                    </nav>
-                </div>
-            )}
+            <MobileNavigationDrawer
+                open={mobileMenuOpen}
+                onClose={() => setMobileMenuOpen(false)}
+                isCoach={isCoach}
+                isAdmin={isAdmin}
+            />
+
+            <AccountSheet
+                open={accountSheetOpen}
+                onClose={() => setAccountSheetOpen(false)}
+                displayName={profile?.display_name || user?.email?.split('@')[0] || 'Account'}
+                email={user?.email ?? undefined}
+                onSignOut={logout}
+            />
 
             {/* Main Content Area */}
-            <main id="main-content" className="flex-1 md:ml-64 min-h-screen">
+            <main id="main-content" className="min-h-screen flex-1 pb-[calc(5rem+env(safe-area-inset-bottom))] md:ml-64 md:pb-0">
                 <div role="status">
                     {syncStatus && (
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-neutral-800 bg-neutral-900 px-4 py-2 text-sm text-neutral-200 md:px-6">
@@ -289,11 +304,17 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
                 {children}
             </main>
 
+            <PM5ConnectionPill />
+
+            <MobileBottomNavigation
+                menuOpen={mobileMenuOpen}
+                onMore={() => setMobileMenuOpen(current => !current)}
+            />
             {/* Floating Feedback Button */}
             <button
                 type="button"
                 onClick={() => setFeedbackOpen(true)}
-                className="fixed bottom-4 right-4 md:bottom-6 md:right-6 z-40 bg-emerald-600 hover:bg-emerald-500 text-white p-3 md:p-4 rounded-full shadow-2xl transition-all hover:scale-110 flex items-center gap-2 group"
+                className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 md:bottom-6 md:right-6 z-40 bg-emerald-600 hover:bg-emerald-500 text-white p-3 md:p-4 rounded-full shadow-2xl transition-all hover:scale-110 flex items-center gap-2 group"
                 aria-label="Send Feedback"
                 title="Send Feedback"
             >
