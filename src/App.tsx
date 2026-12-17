@@ -11,15 +11,16 @@ import { AutoSync } from './components/AutoSync';
 import { legacyConcept2Enabled } from './services/concept2Environment';
 import { NotificationProvider } from './components/NotificationProvider';
 import { Toaster } from 'sonner';
+import { recoverRouteImport } from './components/RouteAssetRecovery';
 import { NativeAppBridge } from './components/NativeAppBridge';
 import { NativeUpdateBridge } from './components/NativeUpdateBridge';
 
 const lazyNamed = (
   loader: () => Promise<Record<string, unknown>>,
   exportName: string,
-) => lazy(async () => ({
-  default: (await loader())[exportName] as React.ComponentType,
-}));
+) => lazy<React.ComponentType>(() => loader().then(module => ({
+  default: module[exportName] as React.ComponentType,
+}), recoverRouteImport));
 
 const Login = lazyNamed(() => import('./pages/Login'), 'Login');
 const AuthBootstrap = lazyNamed(() => import('./pages/AuthBootstrap'), 'AuthBootstrap');
@@ -64,7 +65,7 @@ const TemplateProposalPage = lazyNamed(() => import('./pages/TemplateProposalPag
 const TemplateProposalReview = lazyNamed(() => import('./pages/TemplateProposalReview'), 'TemplateProposalReview');
 const SupportWorkLibrary = lazyNamed(() => import('./pages/SupportWorkLibrary'), 'SupportWorkLibrary');
 const Documentation = lazyNamed(() => import('./pages/Documentation'), 'Documentation');
-const DownloadC2Data = lazy(() => import('./pages/DownloadC2Data'));
+const DownloadC2Data = lazyNamed(() => import('./pages/DownloadC2Data'), 'default');
 const ResetPassword = lazyNamed(() => import('./pages/ResetPassword'), 'ResetPassword');
 const JoinTeam = lazyNamed(() => import('./pages/JoinTeam'), 'JoinTeam');
 const MyTeamDashboard = lazyNamed(() => import('./pages/team/MyTeamDashboard'), 'MyTeamDashboard');
