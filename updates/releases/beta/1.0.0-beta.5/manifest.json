@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "enabled": true,
+  "channel": "beta",
+  "version": "1.0.0-beta.5",
+  "releaseSequence": 5,
+  "compatibleNativeVersions": [
+    "1.0"
+  ],
+  "platforms": [
+    "ios",
+    "android"
+  ],
+  "allowProductionBuilds": true,
+  "allowDevelopmentBuilds": true,
+  "allowEmulators": false,
+  "commit": "0ce565f7afe1d5fd240c63a4bdce2758bc8839b4",
+  "bundleSha256": "8c8c5d5454352fbd05cdfd2b85d53e846b3125ab268ff970c4f88fffa1cb68fb",
+  "capgoPlaintextChecksum": "6e144d91f65508050a4bed657d3d4206f5918342fec88112996276a5f9c74f3a",
+  "capgo": {
+    "url": "https://updates.logbook.readyall.org/releases/beta/1.0.0-beta.5/bundle.zip",
+    "checksum": "2633d5ebb041721f95864131915022ff8bfe2e3e1ecb61664c88b6d29424298e02c6cdaf7e64d694d983905ce496ecfd3462b61c9c8563e15825bb524943aa46e848a93d093b1a45ee6f2a1203120a440468be2bba0e9db11085a1108c7bc0bdd62ca79278b8c811e1317acc10fbcfeb3ba15ab5fe4da38a5ece3b5ac3088ce5dee1f0412a6b1467d0088585589e594a5d4876df6e865be06bcc2454939e47ce9389937932c74797c200b8a720807df0eede7ad2cbfdcb081e973afeada565298319507dc8dffbd7ada3c0d423739042560d4c0e84dd3525bf8453738a260efa96b1e767be5b3570b16b95dc32e4e3dd095e9ba12db5cfc24f21e96ef13c70aa",
+    "session_key": "TbLgIcvLnUhCTyoMVaRrjg==:k78Fg1MaeQB/qag2nl74s4GeYR7XNvsqgU3ded7HB4E2StWkuQtRb65lKd0Uu31F96N6jXzXzICT9VZrMGm9pM4JO2w1biVpQMenB/UFPA2JGrThVU7WSwHrH+wrL/DF49nbtWqhh3VzVDBIVZtNJ8C4aijqBvkXmzDJ+3z8NqDiHhvXQH2jtqnW2IrnQmeRIWpoQwkaOyEXwLm1omUFq86rKo10cGU27Yb93unMUdvW0orHwC4Vyhwo+6MY5JyL/GUK4AhFdNkPfvJ/PbzddkEOIcOwi+VBkapEBmrRZ9K7a5rgE52PCByUah51V21b6Rex2x1UJbBqo3Qx5p+1bg=="
+  }
+}

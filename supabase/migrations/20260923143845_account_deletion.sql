@@ -179,9 +179,6 @@ begin
   update public.plan_workouts
      set completed_log_id = null
    where completed_log_id in (select id from public.workout_logs where user_id = uid);
-  update public.personal_records
-     set workout_id = null
-   where user_id = uid;
 
   -- Personal records that reference `auth.users` without a cascade.
   delete from public.user_goals where user_id = uid;
@@ -198,7 +195,7 @@ end;
 $$;
 
 comment on function public.delete_my_account() is
-  'Deletes the calling user''s account and personal data in one transaction. Shared team records are retained with the owning identity cleared.';
+  'Deletes the calling users account and personal data in one transaction. Shared team records are retained with the owning identity cleared.';
 
 revoke all on function public.delete_my_account() from public, anon;
 grant execute on function public.delete_my_account() to authenticated;

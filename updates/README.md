@@ -20,7 +20,7 @@ This directory is the self-hosted Capgo-compatible update service for the LC mob
 - Public-key SHA-256 fingerprint: `ecdfe83ab9deee3bb0c74af3bc2bceeca90a5495f7a5e910f857a8fad7e36b97`.
 - Rotating this key requires a new App Store/TestFlight native shell before bundles signed by the new key can be offered.
 
-Before relying on OTA, store the base64-encoded private key as `OTA_PRIVATE_KEY_BASE64` in the dedicated Vercel updates project. Keep a second encrypted operator backup outside the repository; hosted environment variables are not a recoverable backup.
+Keep the private key in the signing environment. Keep a second encrypted operator backup outside the repository; hosted environment variables are not a recoverable backup.
 
 ## Local checks
 
@@ -41,38 +41,24 @@ npm run updates:smoke
 
 `updates:verify` independently checks the encrypted bundle SHA-256 and recovers the authenticated plaintext checksum with the committed public key. `updates:smoke` exercises the built API and proves a compatible shell receives the authenticated immutable offer while an incompatible shell receives no URL. Tests also prove rejection of changed bundle bytes and forged checksum authentication.
 
-## Dedicated Vercel project
+## Production app deployment
 
-Create a second Vercel project from this repository with:
+The root web build verifies and stages the signed archives in `updates/releases/beta/` under `dist/releases/beta/`. The app serves `/updates/beta` through `api/updates.mjs`. The standalone project uses the same archives and active version during the domain transition. Ordinary web builds require only the committed public key.
 
-- Root Directory: `updates`
-- Domain: `updates.logbook.readyall.org`
-- Environment: `OTA_PRIVATE_KEY_BASE64` containing base64 of the full private key file
-- Optional explicit `OTA_BASE_URL=https://updates.logbook.readyall.org` (any other value fails the build)
-
-`updates/vercel.json` builds the mobile web bundle from the parent project, packages and encrypts it, serves the immutable release directory, and exposes `/updates/beta`.
-
-Do not connect this project to automatic production releases until the halted endpoint has been deployed and checked. Preview deployments may build, but only the pinned custom domain can be offered to clients.
+The active version is selected in `updates/active-release.json`. The signing configuration in `updates/release.config.json` only controls generation of a candidate. Set the active version to null to halt new offers while preserving downloads in progress.
 
 ## Publishing a beta update
 
-1. Start from an exact reviewed commit that changes only web assets. Native dependency/config changes require another store build.
-2. Increase both `version` and `releaseSequence` in `release.config.json`. Versions are never reused.
-3. Set `enabled: true` and keep `compatibleNativeVersions` restricted to installed shells known to support the bundle.
-4. Run the enabled local build and `updates:verify`.
-5. Review the generated manifest locally; never commit `updates/dist` or `updates/web`.
-6. Merge the release change and deploy the dedicated updates project.
-7. POST a representative native request to `/updates/beta`; verify an incompatible native version and an emulator receive no URL.
-8. On one internal TestFlight device, open Diagnostics, trigger the check, refresh until the verified bundle is listed, and choose **Install downloaded update** while idle. Verify restart, active version, build SHA, and `notifyAppReady()`.
-9. Expand only after startup, login, manual logging, Training Block, and PM5 capture smoke checks pass.
-
-`version` is the enforced replay/downgrade boundary because it is available in every native request. `releaseSequence` is operator/audit metadata and must advance with the version; it is not independently persisted by clients.
+1. Select the reviewed source commit. Bump the candidate version and sequence, check native compatibility, and build the signed candidate once using the local checks above.
+2. Verify the candidate and copy its version directory from `updates/dist/releases/beta/` to a **new** directory under `updates/releases/beta/`. Keep previously published versions immutable.
+3. Set the active beta version to the new folder name. Run `npm run build` and `npm run updates:smoke:web` to check the web output and root handler. Review the commit, checksum, compatibility and version before deploying.
+4. Check the live offer and download on the pinned domain. On an idle TestFlight device, use Diagnostics to check, install, and verify the active version and build SHA after restart.
 
 ## Halting and rollback
 
 ### Immediate halt
 
-Set `enabled: false` and deploy. New checks receive `channel_halted`; already downloaded but unscheduled bundles remain inactive until LC safely schedules them. If a bundle must never activate, publish a corrective higher version promptly.
+Set `"beta": null` in `updates/active-release.json` and deploy. New checks receive `channel_halted`; already downloaded but unscheduled bundles remain inactive until LC safely schedules them. If a bundle must never activate, publish a corrective higher version promptly.
 
 ### Automatic boot-failure rollback
 

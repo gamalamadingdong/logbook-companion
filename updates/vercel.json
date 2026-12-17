@@ -1,5 +1,5 @@
 {
-  "buildCommand": "cd .. && npm run updates:build",
+  "buildCommand": "cd .. && node updates/stage-releases.mjs updates/dist",
   "installCommand": "cd .. && npm ci --include=dev",
   "outputDirectory": "dist",
   "framework": null,

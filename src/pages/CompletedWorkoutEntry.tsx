@@ -11,6 +11,7 @@ import { SegmentGrid } from '../components/completed-workout/SegmentGrid';
 import { mergePlannedSegments } from '../components/completed-workout/segmentPlan';
 import { useAuth } from '../hooks/useAuth';
 import { createCompletedWorkout, getCompletedWorkout, updateCompletedWorkout } from '../services/completedWorkoutEntryService';
+import { legacyConcept2Enabled } from '../services/concept2Environment';
 import { developmentConcept2 } from '../services/concept2Auth';
 import { searchTemplatesForCompletion, type CompletionTemplateMatch } from '../services/templateService';
 import type { CompletedActivity, CompletedSegment, CompletedWorkoutDraft, CompletedWorkoutEntryV1 } from '../types/completedWorkoutEntry';
@@ -192,7 +193,7 @@ export function CompletedWorkoutEntry() {
         setErrors({ page: 'This manual workout was not found.' });
         return;
       }
-      if (saved.result.activity === 'indoor_row' && saved.result.equipment?.brand === 'concept2') {
+      if (!legacyConcept2Enabled && saved.result.activity === 'indoor_row' && saved.result.equipment?.brand === 'concept2') {
         try {
           const publications = await developmentConcept2('publications');
           if (cancelled) return;

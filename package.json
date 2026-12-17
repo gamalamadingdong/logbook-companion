@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && node updates/stage-releases.mjs dist",
     "lint": "eslint .",
     "preview": "vite preview",
     "mobile:setup": "npx cap add android && npx cap add ios",
@@ -15,6 +15,7 @@
     "updates:build": "npm run updates:web && node updates/build-manifest.mjs",
     "updates:test": "vitest run src/services/mobileUpdates.test.ts src/services/mobileUpdateOffer.test.ts src/services/mobileUpdateVerification.test.ts",
     "updates:verify": "node updates/verify-release.mjs",
+    "updates:smoke:web": "node updates/smoke-endpoint.mjs --web",
     "updates:smoke": "node updates/smoke-endpoint.mjs",
     "updates:smoke:halted": "node updates/smoke-halted.mjs",
     "recompute:speed-index": "node scripts/recompute_speed_index.mjs",
