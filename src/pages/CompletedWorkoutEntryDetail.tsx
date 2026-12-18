@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { CalendarDays, Clock3, Pencil, Plus } from 'lucide-react';
 import { Badge } from '../components/ui/Badge';
 import { Concept2DevelopmentPublication } from '../components/completed-workout/Concept2DevelopmentPublication';
+import { Concept2ProductionPublication } from '../components/completed-workout/Concept2ProductionPublication';
 import { Breadcrumb } from '../components/ui/Breadcrumb';
 import { Card, CardHeader } from '../components/ui/Card';
 import { useAuth } from '../hooks/useAuth';
@@ -29,11 +30,15 @@ export function CompletedWorkoutEntryDetail() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [publication, setPublication] = useState<DevelopmentPublication | null>(null);
+  const [productionLocked, setProductionLocked] = useState(false);
+  const lockProduction = useCallback(() => setProductionLocked(true), []);
+  const productionBuild = legacyConcept2Enabled || import.meta.env.VITE_LC_BUILD_MODE === 'mobile';
   const [checkingPublication, setCheckingPublication] = useState(false);
 
   useEffect(() => {
     if (!id || !user) return;
     let cancelled = false;
+    setProductionLocked(false);
     getCompletedWorkout(id, user.id).then((saved) => {
       if (cancelled) return;
       if (!saved) setError('This completed workout was not found.');
@@ -71,8 +76,8 @@ export function CompletedWorkoutEntryDetail() {
                   <Badge variant={result.status === 'completed' ? 'success' : 'warning'}>{result.status === 'completed' ? 'Completed' : 'Stopped early'}</Badge>
                 </div>
               </div>
-              {publication?.status === 'published' || publication?.status === 'outcome_unknown' ? (
-                <p className="rounded-lg border border-border bg-surface-secondary px-3.5 py-2 text-sm text-content-secondary">Published result · read-only</p>
+              {productionLocked || publication?.status === 'published' || publication?.status === 'outcome_unknown' ? (
+                <p className="rounded-lg border border-border bg-surface-secondary px-3.5 py-2 text-sm text-content-secondary">Concept2 publication · read-only</p>
               ) : checkingPublication ? <p className="text-sm text-content-muted" role="status">Checking publication…</p> : (
                 <Link to={`/completed-workout/${id}/edit`} className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-border bg-surface-secondary px-3.5 text-sm font-medium text-content-secondary transition-colors hover:bg-surface-well focus:outline-none focus:ring-2 focus:ring-focus sm:w-auto"><Pencil size={16} aria-hidden="true" />Edit</Link>
               )}
@@ -110,8 +115,11 @@ export function CompletedWorkoutEntryDetail() {
               </ol>
             </Card>}
 
-            {!legacyConcept2Enabled && id && result.activity === 'indoor_row' && result.equipment?.brand === 'concept2' &&
-              <Concept2DevelopmentPublication workoutId={id} result={result} />}
+            {id && result.activity === 'indoor_row' && result.equipment?.brand === 'concept2' &&
+              (productionBuild ? (
+                <Concept2ProductionPublication key={id} workoutId={id} timezone={result.timezone} onLock={lockProduction}
+                  fallback={!legacyConcept2Enabled && <Concept2DevelopmentPublication workoutId={id} result={result} />} />
+              ) : <Concept2DevelopmentPublication workoutId={id} result={result} />)}
             {(result.plannedRwn || result.plannedTemplate) && <Card><CardHeader title="Plan used" />{result.plannedTemplate && <Link to={`/library/${result.plannedTemplate.id}`} className="text-sm font-medium text-accent-primary underline">{result.plannedTemplate.name}</Link>}{result.plannedRwn && <p className="mt-1 text-sm text-content-secondary">Saved RWN: {result.plannedRwn}</p>}</Card>}
             <div className="grid grid-cols-2 gap-3 sm:flex sm:flex-wrap">
               <Link to="/" className="inline-flex min-h-11 items-center justify-center rounded-lg border border-border bg-surface-secondary px-3.5 text-sm font-medium text-content-secondary transition-colors hover:bg-surface-well focus:outline-none focus:ring-2 focus:ring-focus">Back to log</Link>
