@@ -32,6 +32,28 @@ function previewRequest(
 }
 
 describe('Concept2 production publication preview', () => {
+  it.each(['https://logbook.readyall.org', 'capacitor://localhost'])(
+    'accepts preflight from %s without reading athlete data', async (origin) => {
+      const deps = { authenticate: vi.fn(), loadWorkout: vi.fn() };
+      const response = await createPreviewHandler(deps)(new Request(previewRequest().url, {
+        method: 'OPTIONS',
+        headers: {
+          Origin: origin,
+          'Access-Control-Request-Method': 'POST',
+          'Access-Control-Request-Headers': 'authorization, apikey, content-type, x-client-info',
+        },
+      }));
+      expect(response.status).toBe(204);
+      expect(response.headers.get('Access-Control-Allow-Origin')).toBe('*');
+      expect(response.headers.get('Access-Control-Allow-Methods')).toContain('POST');
+      for (const header of ['authorization', 'apikey', 'content-type', 'x-client-info']) {
+        expect(response.headers.get('Access-Control-Allow-Headers')).toContain(header);
+      }
+      expect(deps.authenticate).not.toHaveBeenCalled();
+      expect(deps.loadWorkout).not.toHaveBeenCalled();
+    },
+  );
+
   it('maps the signed-in athlete’s measured workout and ignores caller-supplied measurements', async () => {
     const authenticate = vi.fn().mockResolvedValue(workout.user_id);
     const loadWorkout = vi.fn().mockResolvedValue(workout);
@@ -41,6 +63,7 @@ describe('Concept2 production publication preview', () => {
     expect(authenticate).toHaveBeenCalledWith('session');
     expect(loadWorkout).toHaveBeenCalledWith('session', workout.user_id, workout.id);
     expect(response.status).toBe(200);
+    expect(response.headers.get('Access-Control-Allow-Origin')).toBe('*');
     expect(response.headers.get('Cache-Control')).toBe('no-store');
     expect(await response.json()).toMatchObject({
       workout_id: workout.id,
@@ -56,7 +79,9 @@ describe('Concept2 production publication preview', () => {
     const loadWorkout = vi.fn();
     const preview = createPreviewHandler({ authenticate, loadWorkout });
 
-    expect((await preview(previewRequest({}, ''))).status).toBe(401);
+    const missing = await preview(previewRequest({}, ''));
+    expect(missing.status).toBe(401);
+    expect(missing.headers.get('Access-Control-Allow-Origin')).toBe('*');
     expect((await preview(previewRequest())).status).toBe(401);
     expect(loadWorkout).not.toHaveBeenCalled();
   });
