@@ -13,14 +13,23 @@ type Dependencies = {
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
+
 function json(status: number, body: object) {
-  return Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
+  return Response.json(body, { status, headers: { ...corsHeaders, 'Cache-Control': 'no-store' } });
 }
 
 export function createPreviewHandler(deps: Dependencies) {
   return async (request: Request): Promise<Response> => {
+    if (request.method === 'OPTIONS') {
+      return new Response(null, { status: 204, headers: corsHeaders });
+    }
     if (request.method !== 'POST') {
-      return new Response(null, { status: 405, headers: { Allow: 'POST' } });
+      return new Response(null, { status: 405, headers: { ...corsHeaders, Allow: 'POST, OPTIONS' } });
     }
     const token = request.headers.get('Authorization')?.match(/^Bearer (\S+)$/i)?.[1];
     if (!token) return json(401, { error: 'Sign in to preview a Concept2 result.' });
