@@ -31,6 +31,8 @@ begin
     where id = p_workout_id and user_id = p_user_id and updated_at = p_updated_at
       and source = 'manual' and raw_data->>'source' = 'general_manual_entry'
       and external_id is null and c2_published_at is null
+      and not exists (select 1 from public.c2_development_publications d
+        where d.workout_id = p_workout_id and d.status in ('published', 'outcome_unknown'))
     for update;
   if not found then return null; end if;
 

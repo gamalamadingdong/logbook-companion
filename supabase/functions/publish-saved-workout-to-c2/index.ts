@@ -102,6 +102,12 @@ Deno.serve(async (request) => {
     if (workoutError) throw workoutError;
     if (!workout || workout.raw_data?.source !== 'general_manual_entry') return json({ error: 'Saved RowErg workout unavailable.' }, 404);
 
+    const { data: development, error: developmentError } = await admin.from('c2_development_publications')
+      .select('workout_id').eq('workout_id', id).eq('user_id', user.id)
+      .in('status', ['published', 'outcome_unknown']).limit(1).maybeSingle();
+    if (developmentError) throw developmentError;
+    if (development) return json({ error: 'Choose a workout without a previous Concept2 development publication.' }, 409);
+
     const preview = createPreviewHandler({
       authenticate: async () => user.id,
       loadWorkout: async () => workout,
