@@ -65,10 +65,22 @@ jobs:
           mkdir -m 700 private_keys
           printf '%s' "$APPLE_API_KEY_P8" | base64 --decode > "private_keys/AuthKey_${APPLE_API_KEY_ID}.p8"
           trap 'rm -f "private_keys/AuthKey_${APPLE_API_KEY_ID}.p8"' EXIT
-          xcrun altool --validate-app --type ios --file LogbookCompanion.ipa \
-            --apiKey "$APPLE_API_KEY_ID" --apiIssuer "$APPLE_API_ISSUER_ID"
-          xcrun altool --upload-app --type ios --file LogbookCompanion.ipa \
-            --apiKey "$APPLE_API_KEY_ID" --apiIssuer "$APPLE_API_ISSUER_ID"
+          altool=(xcrun altool)
+          credentials=(--apiKey "$APPLE_API_KEY_ID" --apiIssuer "$APPLE_API_ISSUER_ID")
+          validation_log="$RUNNER_TEMP/lc-testflight-validation.log"
+          if "${altool[@]}" --validate-app --type ios --file LogbookCompanion.ipa \
+            "${credentials[@]}" > "$validation_log" 2>&1; then
+            cat "$validation_log"
+          else
+            cat "$validation_log"
+            if ! grep -Fq "Cannot determine the Apple ID from Bundle ID" "$validation_log"; then
+              exit 1
+            fi
+            echo "Retrying validation with the legacy altool after the bundle ID lookup failed."
+            altool+=(--use-old-altool)
+            "${altool[@]}" --validate-app --type ios --file LogbookCompanion.ipa "${credentials[@]}"
+          fi
+          "${altool[@]}" --upload-app --type ios --file LogbookCompanion.ipa "${credentials[@]}"
           echo "## Apple accepted the upload; processing and internal tester setup remain in App Store Connect." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Clean upload material
