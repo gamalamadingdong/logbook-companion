@@ -4,20 +4,11 @@ import './index.css'
 import App from './App.tsx'
 import { hasSupabaseEnv, missingSupabaseEnvVars } from './services/supabase'
 import { notifyNativeBundleReady } from './services/mobileUpdates'
+import { applyTheme, getStoredTheme } from './utils/themePreference'
 
 notifyNativeBundleReady();
 
-const storedTheme = localStorage.getItem('logbook_theme_preference');
-const isThemePreference = storedTheme === 'dark' || storedTheme === 'light' || storedTheme === 'system';
-const initialPreference = isThemePreference ? storedTheme : 'dark';
-const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-const initialTheme = initialPreference === 'system'
-  ? (prefersDark ? 'dark' : 'light')
-  : initialPreference;
-
-document.documentElement.classList.toggle('dark', initialTheme === 'dark');
-document.documentElement.classList.toggle('light', initialTheme === 'light');
-document.documentElement.style.colorScheme = initialTheme;
+applyTheme(getStoredTheme());
 
 if (import.meta.env.PROD) {
   const manifestLink = document.createElement('link');

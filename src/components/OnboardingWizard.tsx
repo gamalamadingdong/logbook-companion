@@ -169,7 +169,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({ open, onComp
         </div>
       </div>
       <div>
-        <h2 className="text-2xl font-bold text-content-primary mb-2">Welcome to Logbook Companion</h2>
+        <h2 className="text-2xl font-bold text-content-primary mb-2">Welcome to ReadyAll Training</h2>
         <p className="text-content-muted">Your training, analyzed and elevated.</p>
       </div>
       <ul className="text-left space-y-3 max-w-sm mx-auto">

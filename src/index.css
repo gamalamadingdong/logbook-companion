@@ -2,6 +2,14 @@
 @tailwind components;
 @tailwind utilities;
 
+@font-face {
+  font-family: Inter;
+  src: url('./assets/fonts/inter-latin.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+
 /* ── Design Tokens ──────────────────────────────────────────────────
  * Semantic color tokens for theme-aware components.
  * New components in src/components/ui/ use these variables.
@@ -29,7 +37,7 @@
   /* Accent — primary (emerald) */
   --color-accent-primary: theme('colors.emerald.600');
   --color-accent-primary-hover: theme('colors.emerald.500');
-  --color-accent-primary-text: theme('colors.emerald.400');
+  --color-accent-primary-text: #56DEB0;
   --color-accent-primary-surface: rgba(5, 150, 105, 0.15); /* emerald-600/15 */
 
   /* Accent — coaching (indigo) */
@@ -62,9 +70,9 @@ html.light {
   --color-border-default: theme('colors.neutral.200');
   --color-border-subtle: rgba(229, 229, 229, 0.5);
 
-  --color-accent-primary: theme('colors.emerald.600');
+  --color-accent-primary: #00845D;
   --color-accent-primary-hover: theme('colors.emerald.700');
-  --color-accent-primary-text: theme('colors.emerald.700');
+  --color-accent-primary-text: #00845D;
   --color-accent-primary-surface: rgba(5, 150, 105, 0.08);
 
   --color-accent-coaching: theme('colors.indigo.600');

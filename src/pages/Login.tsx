@@ -4,7 +4,7 @@ import { useAuth } from '../hooks/useAuth';
 import { LoginForm } from '../components/auth/LoginForm';
 import { SignUpForm } from '../components/auth/SignUpForm';
 import { ForgotPasswordForm } from '../components/auth/ForgotPasswordForm';
-import { Waves } from 'lucide-react';
+import { TrainingBrand } from '../components/TrainingBrand';
 import { emitAuthRedirectEvent } from '../utils/authTelemetry';
 import { supabase } from '../services/supabase';
 import { Button, Card } from '../components/ui';
@@ -258,20 +258,19 @@ export const Login: React.FC = () => {
     return (
         <main className="grid min-h-[100dvh] bg-surface-page font-sans text-content-primary md:min-h-screen md:grid-cols-2">
             <section className="hidden border-r border-border bg-surface-card p-12 md:flex md:flex-col md:justify-between">
-                <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-accent-primary-surface text-accent-primary"><Waves size={28} /></div>
+                <TrainingBrand className="block w-full max-w-72" />
                 <div className="max-w-lg">
-                    <h1 className="text-5xl font-bold tracking-tight">Master your <span className="text-accent-primary">rowing data.</span></h1>
-                    <p className="mt-6 text-xl leading-relaxed text-content-secondary">Connect your Concept2 logbook, understand your training, and keep the next workout clear.</p>
-                    <a href="/about" className="mt-5 inline-flex min-h-11 items-center text-base font-medium text-accent-primary hover:text-accent-primary-hover">Learn more about Logbook Companion &rarr;</a>
+                    <h1 className="text-5xl font-bold tracking-tight">Plan, log, and analyze your training.</h1>
+                    <p className="mt-6 text-xl leading-relaxed text-content-secondary">Use workout plans, Concept2 sync, and performance analysis to guide your next session.</p>
+                    <a href="/about" className="mt-5 inline-flex min-h-11 items-center text-base font-medium text-accent-primary hover:text-accent-primary-hover">Learn more about ReadyAll Training &rarr;</a>
                 </div>
-                <p className="text-sm text-content-muted">&copy; 2026 Logbook Companion</p>
+                <p className="text-sm text-content-muted">&copy; 2026 ReadyAll Training</p>
             </section>
 
             <section className="flex min-h-[100dvh] items-start justify-center overflow-y-auto px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-[calc(1rem+env(safe-area-inset-top))] md:min-h-screen md:items-center md:p-8">
                 <div className="w-full max-w-sm space-y-3">
                     <div className="flex items-center justify-center gap-2 py-1 md:hidden">
-                        <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent-primary-surface text-accent-primary"><Waves size={22} /></span>
-                        <span className="text-base font-semibold text-content-primary">Logbook Companion</span>
+                        <TrainingBrand className="block w-52 max-w-full" />
                     </div>
 
                     <Card padding="sm" className="w-full">
@@ -291,7 +290,7 @@ export const Login: React.FC = () => {
                         )}
                     </Card>
 
-                    <a href="/about" className="flex min-h-11 items-center justify-center text-sm text-content-muted hover:text-content-primary md:hidden">About Logbook Companion</a>
+                    <a href="/about" className="flex min-h-11 items-center justify-center text-sm text-content-muted hover:text-content-primary md:hidden">About ReadyAll Training</a>
                 </div>
             </section>
         </main>

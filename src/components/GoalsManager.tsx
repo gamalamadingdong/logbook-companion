@@ -180,7 +180,7 @@ export const GoalsManager: React.FC<GoalsManagerProps> = ({ userId }) => {
                                             type="date"
                                             value={deadline}
                                             onChange={(e) => setDeadline(e.target.value)}
-                                            className="w-full bg-neutral-900 border border-neutral-700 rounded-lg px-3 py-2 text-white text-sm focus:ring-2 focus:ring-emerald-500/50 outline-none [color-scheme:dark]"
+                                            className="w-full bg-neutral-900 border border-neutral-700 rounded-lg px-3 py-2 text-white text-sm focus:ring-2 focus:ring-emerald-500/50 outline-none"
                                         />
                                     </div>
                                 </div>

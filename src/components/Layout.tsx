@@ -3,7 +3,7 @@ import { connectConcept2 } from '../services/concept2Auth';
 import React, { useState, useEffect, useCallback } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
-import { Blocks, Bluetooth, Bug, LogOut, Waves, Home, TrendingUp, Database, Link as LinkIcon, Settings, MessageSquare, BookOpen, Users, Library, Search, RefreshCw } from 'lucide-react';
+import { Blocks, Bluetooth, Bug, LogOut, Home, TrendingUp, Database, Link as LinkIcon, Settings, MessageSquare, BookOpen, Users, Library, Search, RefreshCw } from 'lucide-react';
 import { useConcept2SyncStatus } from '../hooks/useConcept2SyncStatus';
 import { NotificationBell } from './NotificationBell';
 import { FeedbackModal } from './FeedbackModal';
@@ -11,6 +11,7 @@ import { ReconnectPrompt } from './ReconnectPrompt';
 import { CommandPalette } from './CommandPalette';
 import { MobileBottomNavigation } from './MobileBottomNavigation';
 import { AccountSheet, MobileNavigationDrawer } from './MobileNavigationDrawer';
+import { TrainingBrand } from './TrainingBrand';
 import { PM5ConnectionPill } from './PM5ConnectionPill';
 import { Button } from './ui';
 import { supabase } from '../services/supabase';
@@ -111,12 +112,12 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
     };
 
     const mobileScreenTitle = (() => {
-        if (location.pathname === '/') return 'Logbook Companion';
+        if (location.pathname === '/') return 'ReadyAll Training';
         const override = Object.keys(mobileTitleOverrides)
             .find(path => location.pathname.startsWith(path));
         if (override) return mobileTitleOverrides[override];
         const match = links.find(link => link.path !== '/' && location.pathname.startsWith(link.path));
-        return match?.label ?? 'Logbook Companion';
+        return match?.label ?? 'ReadyAll Training';
     })();
 
     return (
@@ -127,12 +128,9 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
             {/* Desktop Sidebar */}
             <aside className="hidden md:flex w-64 bg-neutral-900 border-r border-neutral-800 flex-col h-screen fixed left-0 top-0 z-50">
                 <div className="p-6 border-b border-neutral-800">
-                    <div className="flex items-center gap-3 mb-2">
-                        <div className="p-2 bg-emerald-500/10 rounded-lg text-emerald-500">
-                            <Waves size={24} />
-                        </div>
-                        <h1 className="text-xl font-bold tracking-tight">Logbook<br /><span className="text-neutral-500 font-medium">Companion</span></h1>
-                    </div>
+                    <Link to="/" className="inline-flex rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent-primary">
+                        <TrainingBrand variant="stacked" className="block w-36" />
+                    </Link>
                 </div>
 
                 <div className="px-6 pt-6 pb-2">
@@ -242,9 +240,7 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
             {/* Mobile Header */}
             <div className="md:hidden flex items-center justify-between gap-2 p-4 bg-neutral-900 border-b border-neutral-800 sticky top-0 z-50">
                 <div className="flex items-center gap-2 min-w-0 flex-1">
-                    <div className="p-1.5 bg-emerald-500/10 rounded-lg text-emerald-500 shrink-0">
-                        <Waves size={18} />
-                    </div>
+                    <TrainingBrand variant="monogram" decorative className="block w-7 shrink-0" />
                     <span className="font-bold text-lg truncate">
                         {mobileScreenTitle}
                     </span>
