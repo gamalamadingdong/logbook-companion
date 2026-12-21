@@ -127,7 +127,7 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
             </a>
             {/* Desktop Sidebar */}
             <aside className="hidden md:flex w-64 bg-neutral-900 border-r border-neutral-800 flex-col h-screen fixed left-0 top-0 z-50">
-                <div className="p-6 border-b border-neutral-800">
+                <div className="border-b border-neutral-800 px-6 py-4">
                     <Link to="/" className="inline-flex rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent-primary">
                         <TrainingBrand variant="stacked" className="block w-36" />
                     </Link>
@@ -240,10 +240,14 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
             {/* Mobile Header */}
             <div className="md:hidden flex items-center justify-between gap-2 p-4 bg-neutral-900 border-b border-neutral-800 sticky top-0 z-50">
                 <div className="flex items-center gap-2 min-w-0 flex-1">
-                    <TrainingBrand variant="monogram" decorative className="block w-7 shrink-0" />
-                    <span className="font-bold text-lg truncate">
-                        {mobileScreenTitle}
-                    </span>
+                    {location.pathname === '/' ? (
+                        <TrainingBrand className="block w-44 max-w-full" />
+                    ) : (
+                        <>
+                            <TrainingBrand variant="monogram" decorative className="block w-7 shrink-0" />
+                            <span className="truncate text-lg font-bold">{mobileScreenTitle}</span>
+                        </>
+                    )}
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
                     <Button variant="ghost" onClick={openSearch} aria-label="Search your training" aria-haspopup="dialog" aria-expanded={commandPaletteOpen} className="min-h-11 min-w-11 shrink-0 !p-2">

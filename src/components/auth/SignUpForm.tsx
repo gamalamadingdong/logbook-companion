@@ -84,7 +84,7 @@ export function SignUpForm({ onSwitchToLogin }: SignUpFormProps) {
           )}
         />
         <Input id="signup-confirm-password" name="confirm-password" label="Confirm password" type={showPassword ? 'text' : 'password'} autoComplete="new-password" required minLength={6} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} placeholder="Repeat your password" />
-        <Button type="submit" loading={loading} className="min-h-11 w-full">{loading ? 'Creating account…' : 'Create account'}</Button>
+        <Button type="submit" variant="brand" loading={loading} className="min-h-11 w-full">{loading ? 'Creating account…' : 'Create account'}</Button>
       </form>
     </div>
   );

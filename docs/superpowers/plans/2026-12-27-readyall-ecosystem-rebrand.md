@@ -21,6 +21,8 @@ The feature branches start from the audited `main` revisions. Each app serves it
 
 Local verification for the first slice covered lint, both production web builds, the Training mobile web build with synthetic public configuration, all 1,138 Training tests on Node 22, and the hub’s 3 unit tests. Local Chromium passed 20 cases at 320 px and 1440 px across first visit, explicit Light and Dark, and System on both OS settings. The hub CTA resolved to the canonical Training domain and the Apps anchors remained available. Live sign-in, native installation and OTA, and hosted settings still require their respective release checks.
 
+The follow-up visual review checked hub Home and Apps, Training login and About, and branded navigation in Demo Mode. It tightened the 320 px hub header, simplified the About actions, and measured the revised primary button and placeholder contrast in both themes. Demo Mode here verified the app shell and loading state.
+
 ## Audit and ownership
 
 | Surface | Files and disposition |

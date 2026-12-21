@@ -38,18 +38,18 @@ const DashboardSkeleton: React.FC = () => (
         <div className="max-w-6xl mx-auto space-y-8 mt-6 animate-pulse">
             <div className="grid grid-cols-2 gap-3 sm:gap-6">
                 <div className="bg-neutral-800/50 p-6 rounded-2xl border border-neutral-700/50 space-y-3">
-                    <div className="h-3 w-20 bg-neutral-700 rounded"></div>
-                    <div className="h-8 w-48 bg-neutral-700 rounded"></div>
-                    <div className="h-3 w-32 bg-neutral-800 rounded"></div>
+                    <div className="h-3 w-20 max-w-full bg-neutral-700 rounded"></div>
+                    <div className="h-8 w-48 max-w-full bg-neutral-700 rounded"></div>
+                    <div className="h-3 w-32 max-w-full bg-neutral-800 rounded"></div>
                 </div>
                 <div className="bg-neutral-800/50 p-6 rounded-2xl border border-neutral-700/50 space-y-3">
-                    <div className="h-3 w-24 bg-neutral-700 rounded"></div>
-                    <div className="h-10 w-40 bg-neutral-700 rounded"></div>
+                    <div className="h-3 w-24 max-w-full bg-neutral-700 rounded"></div>
+                    <div className="h-10 w-40 max-w-full bg-neutral-700 rounded"></div>
                 </div>
             </div>
             <div className="bg-neutral-800/50 p-6 rounded-2xl border border-neutral-700/50 h-56"></div>
             <div className="bg-neutral-900/40 border border-neutral-800 rounded-2xl p-6 space-y-4">
-                <div className="h-5 w-40 bg-neutral-800 rounded"></div>
+                <div className="h-5 w-40 max-w-full bg-neutral-800 rounded"></div>
                 <div className="h-32 bg-neutral-800 rounded"></div>
             </div>
         </div>

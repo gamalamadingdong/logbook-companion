@@ -262,7 +262,7 @@ export const Login: React.FC = () => {
                 <div className="max-w-lg">
                     <h1 className="text-5xl font-bold tracking-tight">Plan, log, and analyze your training.</h1>
                     <p className="mt-6 text-xl leading-relaxed text-content-secondary">Use workout plans, Concept2 sync, and performance analysis to guide your next session.</p>
-                    <a href="/about" className="mt-5 inline-flex min-h-11 items-center text-base font-medium text-accent-primary hover:text-accent-primary-hover">Learn more about ReadyAll Training &rarr;</a>
+                    <a href="/about" className="mt-5 inline-flex min-h-11 items-center text-base font-medium text-accent-primary-text hover:underline">Learn more about ReadyAll Training &rarr;</a>
                 </div>
                 <p className="text-sm text-content-muted">&copy; 2026 ReadyAll Training</p>
             </section>
@@ -273,7 +273,7 @@ export const Login: React.FC = () => {
                         <TrainingBrand className="block w-52 max-w-full" />
                     </div>
 
-                    <Card padding="sm" className="w-full">
+                    <Card padding="sm" className="training-auth w-full">
                         {mode !== 'forgot-password' && (
                             <div className="mb-4 grid grid-cols-2 rounded-lg bg-surface-secondary p-1" role="tablist" aria-label="Authentication mode">
                                 <button type="button" role="tab" aria-selected={mode === 'login'} onClick={() => setMode('login')} className={`min-h-11 rounded-md px-3 text-sm font-medium transition-colors ${mode === 'login' ? 'bg-surface-card text-content-primary shadow-sm' : 'text-content-muted hover:text-content-primary'}`}>Sign in</button>

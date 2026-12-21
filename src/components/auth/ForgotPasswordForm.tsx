@@ -50,7 +50,7 @@ export function ForgotPasswordForm({ onSwitchToLogin }: ForgotPasswordFormProps)
       {error && <div role="alert" className="rounded-lg border border-accent-danger bg-surface-secondary px-3 py-2 text-sm text-accent-danger-text">{error}</div>}
       <form onSubmit={handleSubmit} className="space-y-3">
         <Input id="reset-email" name="email" label="Email address" type="email" autoComplete="email" autoCapitalize="none" spellCheck={false} required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" />
-        <Button type="submit" loading={loading} className="min-h-11 w-full">{loading ? 'Sending reset link…' : 'Send reset link'}</Button>
+        <Button type="submit" variant="brand" loading={loading} className="min-h-11 w-full">{loading ? 'Sending reset link…' : 'Send reset link'}</Button>
       </form>
       <Button type="button" variant="ghost" className="min-h-11 w-full" icon={<ArrowLeft size={16} />} onClick={onSwitchToLogin}>Back to sign in</Button>
     </div>
