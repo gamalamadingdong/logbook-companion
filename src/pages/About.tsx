@@ -1,6 +1,7 @@
 import React from 'react';
-import { ArrowLeft, Activity, Zap, SplitSquareHorizontal, Database, ShieldAlert, BarChart3, ShieldCheck, BookOpen, Users } from 'lucide-react';
+import { ArrowLeft, Zap, SplitSquareHorizontal, Database, ShieldAlert, BarChart3, ShieldCheck, BookOpen, Users } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { TrainingBrand } from '../components/TrainingBrand';
 import type { LucideIcon } from 'lucide-react';
 
 const GITHUB_SPONSORS_URL = import.meta.env.VITE_GITHUB_SPONSORS_URL || 'https://github.com/sponsors/gamalamadingdong';
@@ -8,32 +9,27 @@ const PUBLIC_ROADMAP_URL = import.meta.env.VITE_PUBLIC_ROADMAP_URL || 'https://g
 
 export const About: React.FC = () => {
     return (
-        <div className="min-h-screen bg-neutral-950 text-white p-6 md:p-12 font-sans selection:bg-blue-500/30">
-            <div className="max-w-4xl mx-auto space-y-16">
+        <div className="min-h-screen bg-surface-page text-content-primary p-6 md:p-12 font-sans">
+            <div className="max-w-4xl mx-auto space-y-12 md:space-y-16">
 
                 {/* Hero Section */}
-                <header className="space-y-6 text-center pt-10 animate-fade-in">
-                    <div className="inline-flex items-center justify-center p-3 bg-neutral-900 rounded-2xl mb-4 border border-neutral-800 shadow-2xl">
-                        <Activity className="text-emerald-500" size={32} />
-                    </div>
-                    <h1 className="text-5xl md:text-7xl font-bold tracking-tight bg-gradient-to-br from-white via-neutral-200 to-neutral-500 bg-clip-text text-transparent">
-                        Logbook Companion
+                <header className="space-y-6 text-center pt-4 md:pt-10 animate-fade-in">
+                    <h1>
+                        <span className="sr-only">ReadyAll Training</span>
+                        <TrainingBrand decorative className="mx-auto block w-full max-w-xl" />
                     </h1>
-                    <p className="text-xl text-neutral-400 max-w-2xl mx-auto leading-relaxed">
-                        A dedicated analysis layer for the Concept2 Logbook.
+                    <p className="text-lg text-content-secondary max-w-2xl mx-auto leading-relaxed md:text-xl">
+                        Plan, log, and analyze your training with the ReadyAll app for athletes and coaches.
                     </p>
-                    <div className="pt-8 flex flex-col sm:flex-row justify-center gap-4">
-                        <Link to="/library" className="px-8 py-3 bg-emerald-600 text-white font-bold rounded-full hover:bg-emerald-500 transition-all transform hover:scale-105">
+                    <div className="flex flex-wrap justify-center gap-3">
+                        <Link to="/login" className="brand-action inline-flex min-h-11 items-center rounded-lg px-5 text-sm font-medium focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface-page">
+                            Open ReadyAll Training
+                        </Link>
+                        <Link to="/library" className="inline-flex min-h-11 items-center rounded-lg border border-border bg-surface-card px-5 text-sm font-medium hover:bg-surface-secondary">
                             Explore Workout Library
                         </Link>
-                        <Link to="/login" className="px-8 py-3 bg-white text-black font-bold rounded-full hover:bg-neutral-200 transition-all transform hover:scale-105">
-                            Get Started
-                        </Link>
-                        <Link to="/login" className="px-8 py-3 bg-neutral-900 text-white font-medium rounded-full border border-neutral-800 hover:bg-neutral-800 transition-colors">
-                            Log In
-                        </Link>
-                        <Link to="/docs" className="px-8 py-3 bg-neutral-900 text-neutral-400 font-medium rounded-full border border-neutral-800 hover:bg-neutral-800 hover:text-white transition-colors flex items-center justify-center gap-2">
-                            <BookOpen size={18} />
+                        <Link to="/docs" className="inline-flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm font-medium text-content-secondary hover:bg-surface-secondary">
+                            <BookOpen size={16} aria-hidden="true" />
                             Docs
                         </Link>
                     </div>
@@ -254,9 +250,9 @@ export const About: React.FC = () => {
                     </div>
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-8 text-neutral-400">
                         <div className="space-y-2">
-                            <h3 className="text-white font-medium">Not a Logbook Replacement</h3>
+                            <h3 className="text-white font-medium">Concept2 Online Logbook Integration</h3>
                             <p className="text-sm leading-relaxed">
-                                We are an analysis tool, not a record keeper. Always ensure your data is safely stored in the official Concept2 Logbook.
+                                Connect the Concept2 Online Logbook to import erg sessions alongside workouts you record in ReadyAll Training.
                             </p>
                         </div>
                         <div className="space-y-2">
@@ -279,7 +275,7 @@ export const About: React.FC = () => {
                     <div className="text-center max-w-3xl mx-auto space-y-3">
                         <h2 className="text-3xl font-bold text-white">Community Supported</h2>
                         <p className="text-neutral-400">
-                            Logbook Companion is free to use. If it helps your training or your team, optional support keeps it sustainable.
+                            ReadyAll Training is free to use. If it helps your training or your team, optional support keeps it sustainable.
                         </p>
                     </div>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">

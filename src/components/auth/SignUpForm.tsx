@@ -57,7 +57,7 @@ export function SignUpForm({ onSwitchToLogin }: SignUpFormProps) {
     <div className="space-y-4">
       <div className="text-center">
         <h1 className="text-xl font-semibold text-content-primary">Create your account</h1>
-        <p className="mt-1 text-sm text-content-secondary">Start your Logbook Companion</p>
+        <p className="mt-1 text-sm text-content-secondary">Plan and track your rowing with ReadyAll Training.</p>
       </div>
 
       {error && <div role="alert" className="rounded-lg border border-accent-danger bg-surface-secondary px-3 py-2 text-sm text-accent-danger-text">{error}</div>}
@@ -84,7 +84,7 @@ export function SignUpForm({ onSwitchToLogin }: SignUpFormProps) {
           )}
         />
         <Input id="signup-confirm-password" name="confirm-password" label="Confirm password" type={showPassword ? 'text' : 'password'} autoComplete="new-password" required minLength={6} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} placeholder="Repeat your password" />
-        <Button type="submit" loading={loading} className="min-h-11 w-full">{loading ? 'Creating account…' : 'Create account'}</Button>
+        <Button type="submit" variant="brand" loading={loading} className="min-h-11 w-full">{loading ? 'Creating account…' : 'Create account'}</Button>
       </form>
     </div>
   );

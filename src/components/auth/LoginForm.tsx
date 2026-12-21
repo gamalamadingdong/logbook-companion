@@ -32,7 +32,7 @@ export function LoginForm({ onForgotPassword }: LoginFormProps) {
     <div className="space-y-4">
       <div className="text-center">
         <h1 className="text-xl font-semibold text-content-primary">Welcome back</h1>
-        <p className="mt-1 text-sm text-content-secondary">Sign in to your Logbook account</p>
+        <p className="mt-1 text-sm text-content-secondary">Sign in to your ReadyAll Training account.</p>
       </div>
 
       {error && <div role="alert" className="rounded-lg border border-accent-danger bg-surface-secondary px-3 py-2 text-sm text-accent-danger-text">{error}</div>}
@@ -75,7 +75,7 @@ export function LoginForm({ onForgotPassword }: LoginFormProps) {
             </Button>
           )}
         />
-        <Button type="submit" loading={loading} className="min-h-11 w-full">
+        <Button type="submit" variant="brand" loading={loading} className="min-h-11 w-full">
           {loading ? 'Signing in…' : 'Sign in'}
         </Button>
       </form>
