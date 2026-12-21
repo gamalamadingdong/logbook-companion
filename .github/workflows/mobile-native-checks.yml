@@ -12,6 +12,8 @@ concurrency:
 
 env:
   NODE_VERSION: '20'
+  VITE_SUPABASE_URL: 'https://brand-test.supabase.co'
+  VITE_SUPABASE_ANON_KEY: 'brand-test-public-placeholder'
 
 jobs:
   web-checks:
