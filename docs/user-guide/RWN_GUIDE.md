@@ -1,6 +1,6 @@
 # RWN Guide: Rowers Workout Notation
 
-Learn the universal language that powers Logbook Companion's automatic analytics.
+Learn the universal language that powers ReadyAll Training's automatic analytics.
 
 ## Why RWN Matters
 
@@ -39,7 +39,7 @@ Here's what happens when you use RWN:
 ```
 1. You row a workout on your Concept2
    ↓
-2. Sync to Logbook Companion
+2. Sync to ReadyAll Training
    ↓
 3. System reads: "8 intervals × 500m with 1:00 rest"
    ↓

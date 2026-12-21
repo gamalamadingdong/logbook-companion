@@ -152,7 +152,7 @@ export const useConcept2Sync = () => {
 
             const userId = await findSupabaseUser(profile.email);
             if (!userId) {
-                throw new Error(`Could not find a Supabase user for email: ${profile.email}. Please ensure your "Logbook Companion" account email matches your Concept2 logbook email.`);
+                throw new Error(`Could not find a Supabase user for email: ${profile.email}. Please ensure your "ReadyAll Training" account email matches your Concept2 logbook email.`);
             }
 
             // 1b. Get Baseline for ongoing calculations
@@ -449,7 +449,7 @@ export const useConcept2Sync = () => {
 
             if (processed === 0 && failed > 0) {
                 throw new Error(
-                    `Fetched ${allSummaries.length} Concept2 workouts, but none were saved to Logbook Companion. ` +
+                    `Fetched ${allSummaries.length} Concept2 workouts, but none were saved to ReadyAll Training. ` +
                     `Last failure: ${describeError(lastProcessingError)}`
                 );
             }

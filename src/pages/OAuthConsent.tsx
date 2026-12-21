@@ -155,7 +155,7 @@ export function OAuthConsent() {
             <h2 className="text-xl font-bold text-white mb-1">Authorize access</h2>
             <p className="text-neutral-400 text-sm mb-5">
                 <span className="text-white font-medium">{clientName}</span> wants to access your
-                Logbook Companion data.
+                ReadyAll Training data.
             </p>
 
             <div className="text-left bg-neutral-950/60 border border-neutral-800 rounded-lg p-4 mb-6">

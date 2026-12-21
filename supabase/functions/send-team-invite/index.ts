@@ -1,4 +1,3 @@
-// @ts-expect-error -- Deno resolves remote URL imports at runtime.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 declare const Deno: {
@@ -115,13 +114,13 @@ Deno.serve(async (req: Request) => {
     const safeInviteUrl = escapeHtml(inviteUrl);
 
     const emailPayload = {
-      from: `ReadyAll <${resendFromEmail}>`,
+      from: `ReadyAll Training <${resendFromEmail}>`,
       to: [recipientEmail],
-      subject: `${teamName} invited you to join their team on ReadyAll`,
+      subject: `${teamName} invited you to join their team on ReadyAll Training`,
       html: `
         <div style="font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif; line-height: 1.6; color: #111827;">
           <h2 style="margin: 0 0 12px;">You have a team invite</h2>
-          <p style="margin: 0 0 12px;"><strong>${senderName}</strong> invited you to join their team on ReadyAll.</p>
+          <p style="margin: 0 0 12px;"><strong>${senderName}</strong> invited you to join their team on ReadyAll Training.</p>
           <p style="margin: 0 0 16px;">Use invite code <strong>${escapeHtml(inviteCode)}</strong> or click below:</p>
           <p style="margin: 0 0 20px;">
             <a href="${safeInviteUrl}" style="display: inline-block; padding: 10px 16px; background: #2563eb; color: #ffffff; text-decoration: none; border-radius: 8px; font-weight: 600;">Join Team</a>

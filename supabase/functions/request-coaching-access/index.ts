@@ -1,4 +1,3 @@
-// @ts-expect-error -- Deno resolves remote URL imports at runtime.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 declare const Deno: {
@@ -112,7 +111,7 @@ Deno.serve(async (req: Request) => {
     const userEmail = user.email ? escapeHtml(user.email) : 'unknown';
 
     const emailPayload = {
-      from: `Logbook Companion <${resendFromEmail}>`,
+      from: `ReadyAll Training <${resendFromEmail}>`,
       to: [adminEmail],
       subject: `Coaching Access Request from ${displayName}`,
       html: `
@@ -123,7 +122,7 @@ Deno.serve(async (req: Request) => {
             <tr><td style="padding: 8px 12px; color: #6b7280; font-size: 14px;">Email</td><td style="padding: 8px 12px;">${userEmail}</td></tr>
             <tr><td style="padding: 8px 12px; color: #6b7280; font-size: 14px; vertical-align: top;">Message</td><td style="padding: 8px 12px;">${safeMessage}</td></tr>
           </table>
-          <p style="margin: 20px 0 0; font-size: 14px; color: #6b7280;">Log in to <a href="https://log.readyall.org/team-management" style="color: #2563eb;">Logbook Companion</a> to approve or reject this request.</p>
+          <p style="margin: 20px 0 0; font-size: 14px; color: #6b7280;">Log in to <a href="https://log.readyall.org/team-management" style="color: #2563eb;">ReadyAll Training</a> to approve or reject this request.</p>
         </div>
       `,
     };

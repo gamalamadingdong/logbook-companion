@@ -97,7 +97,7 @@ export function Concept2ProductionPublication({ workoutId, timezone, fallback, o
     <CardHeader title="Publish to Concept2" subtitle="Send this saved RowErg workout to your production Concept2 Logbook as a private result." />
     <div className="space-y-4 text-sm text-content-secondary">
       {!production ? (!error && <p role="status">Checking your Concept2 connection…</p>) :
-        production.status === 'published' ? <p role="status">Verified in Concept2 as result {production.result_id}. This workout remains in your Logbook Companion history.</p> :
+        production.status === 'published' ? <p role="status">Verified in Concept2 as result {production.result_id}. This workout remains in your ReadyAll Training history.</p> :
         production.status === 'outcome_unknown' ? <>
           <p role="status">Publication needs verification. Do not submit this workout again.</p>
           {production.result_id && <Button variant="secondary" loading={pending} disabled={!production.current}

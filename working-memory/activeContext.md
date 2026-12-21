@@ -1,5 +1,9 @@
 # Active Context
 
+## ReadyAll ecosystem rebrand
+
+The initial ReadyAll Training web rebrand merged in [PR #264](https://github.com/gamalamadingdong/logbook-companion/pull/264), paired with [ReadyAll hub PR #3](https://github.com/gamalamadingdong/readyall/pull/3). The owner confirmed a production smoke test after both merges. The follow-up updates the remaining public and in-app copy, repository-managed notifications, MCP display text, and iOS and Android launcher and splash resources. Use the [rollout plan](../docs/superpowers/plans/2026-12-27-readyall-ecosystem-rebrand.md) for hosted templates, store releases, and OTA verification.
+
 Last updated: 2026-11-17
 
 ## Current work

@@ -128,7 +128,7 @@ Deno.test("buildSignupEmail uses display name and configured addresses", () => {
 
   assert.equal(payload.from, "configured-from@example.test");
   assert.deepEqual(payload.to, ["configured-admin@example.test"]);
-  assert.equal(payload.subject, "New Logbook Companion signup: Ada Lovelace");
+  assert.equal(payload.subject, "New ReadyAll Training signup: Ada Lovelace");
 });
 
 Deno.test("buildSignupEmail falls back to email in the subject", () => {
@@ -142,7 +142,7 @@ Deno.test("buildSignupEmail falls back to email in the subject", () => {
 
   assert.equal(
     payload.subject,
-    "New Logbook Companion signup: fallback@example.test",
+    "New ReadyAll Training signup: fallback@example.test",
   );
 });
 

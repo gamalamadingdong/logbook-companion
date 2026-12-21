@@ -102,7 +102,7 @@ This is what makes templates powerful without being tedious.
 
 **Step 1: You row a workout**
 - Row 8x500m on your Concept2
-- Sync to Logbook Companion
+- Sync to ReadyAll Training
 
 **Step 2: System analyzes structure**
 - Reads: "8 intervals, 500m each, 1:00 rest"

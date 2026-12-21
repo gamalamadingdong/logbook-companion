@@ -107,7 +107,7 @@ export function createNativeConcept2Auth(deps: NativeConcept2Dependencies) {
         }
         // Consume locally before dispatch; the server independently consumes user-bound state.
         await clear();
-        await deps.close().catch(() => deps.notify('The browser could not close. Return to Logbook Companion to finish.'));
+        await deps.close().catch(() => deps.notify('The browser could not close. Return to ReadyAll Training to finish.'));
         if (params.has('error')) throw new Error('Concept2 authorization was canceled. Reconnect from Sync.');
         await deps.exchange(params.get('code')!, saved.state);
         if (await deps.owner() !== owner) throw new Error('Your sign-in changed. Sign in and check connection status.');

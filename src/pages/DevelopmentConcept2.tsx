@@ -166,7 +166,7 @@ export function DevelopmentConcept2() {
   return <section className="mx-auto max-w-xl space-y-4 p-4 text-neutral-100 sm:p-6">
     <h1 className="text-2xl font-bold">Concept2 development connection</h1>
     <p>Development imports and publication links are stored separately from production Concept2 history, analytics, and assignments.</p>
-    {!user ? <p>Sign in to Logbook Companion before connecting.</p> : <>
+    {!user ? <p>Sign in to ReadyAll Training before connecting.</p> : <>
       <Card className="space-y-3 text-content-primary">
         <h2 className="text-lg font-semibold">Manage development connection</h2>
         <p role="status">{loading ? 'Checking development connection…' : connection?.busy ? 'Operation pending. Operator recovery required. Do not retry.' :

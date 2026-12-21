@@ -1,4 +1,4 @@
-// ChatGPT MCP connector for Logbook Companion (read-only training data).
+// ChatGPT MCP connector for ReadyAll Training (read-only training data).
 //
 // Transport: stateless Streamable HTTP (no session store, no Redis) — one
 // McpServer + transport per request. This is the shape ChatGPT Developer Mode
@@ -55,7 +55,7 @@ function buildServer(cfg: LogbookConfig): McpServer {
         {
             instructions:
                 "Read-only access to the authenticated athlete's rowing and cross-training history from " +
-                'Logbook Companion. Distances are meters, durations are seconds, pace (avg_split_500m) ' +
+                'ReadyAll Training. Distances are meters, durations are seconds, pace (avg_split_500m) ' +
                 'is seconds per 500m, watts is average power. Use search_workouts to find sessions, ' +
                 'get_training_summary for rollups, compare_training_periods to contrast two windows, ' +
                 'and get_benchmark_history for named efforts like "2000m". ' +

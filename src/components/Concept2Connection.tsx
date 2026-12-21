@@ -84,7 +84,7 @@ export function Concept2Connection({ userId, connected, busy, needsReconnect, fi
                 : 'Connect your Concept2 Logbook to import workouts and request publishing access.'}</p>
         </div>
         {confirming ? <div className="space-y-3 rounded-lg border border-border p-3">
-            <p id="disconnect-warning" className="text-sm text-content-primary">Disconnect Concept2? Sync will stop across your devices. Imported workouts will stay in Logbook Companion.</p>
+            <p id="disconnect-warning" className="text-sm text-content-primary">Disconnect Concept2? Sync will stop across your devices. Imported workouts will stay in ReadyAll Training.</p>
             <div className="flex flex-col gap-2 sm:flex-row">
                 <Button autoFocus className="min-h-11" variant="secondary" disabled={saving}
                     onClick={() => { setConfirming(false); setError(''); }}>Cancel</Button>

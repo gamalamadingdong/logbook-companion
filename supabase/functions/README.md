@@ -81,7 +81,7 @@ is claimed atomically; do not edit its status or claim token by hand.
 
 Controlled production evidence on 2026-09-15: the signup smoke email was
 confirmed in the recipient inbox with subject
-`New Logbook Companion signup: Sam Gammon`, sender
+`New ReadyAll Training signup: Sam Gammon`, sender
 `admins@mail.readyall.org`, and canonical account fields. Sender configuration
 was not changed as part of the reliability hardening.
 
