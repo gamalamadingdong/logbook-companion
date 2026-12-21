@@ -544,7 +544,7 @@ const ProductionSync: React.FC = () => {
                                     // 3. Create Sheet (if needed)
                                     if (!spreadsheetId) {
                                         setLocalStatus('Creating NEW Google Sheet...');
-                                        const sheetTitle = `Logbook Companion Log`;
+                                        const sheetTitle = `ReadyAll Training Log`;
                                         const sheet = await createSheet(googleToken, sheetTitle, ['Workouts', 'Intervals']);
                                         spreadsheetId = sheet.spreadsheetId;
 

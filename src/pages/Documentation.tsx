@@ -49,7 +49,7 @@ export const Documentation: React.FC = () => {
                 <div>
                     <h1 className="text-3xl font-bold text-white mb-2">Documentation</h1>
                     <p className="text-neutral-400">
-                        Guides and standards for using Logbook Companion
+                        Guides and standards for using ReadyAll Training
                     </p>
                 </div>
                 <div className="flex bg-neutral-900 p-1 rounded-lg border border-neutral-800">
@@ -98,7 +98,7 @@ export const Documentation: React.FC = () => {
                     <section className="text-center max-w-3xl mx-auto py-8">
                         <h2 className="text-2xl font-bold text-white mb-4">Built for the Data-Driven Rower</h2>
                         <p className="text-lg text-neutral-400 leading-relaxed">
-                            Logbook Companion isn't just a viewer for your Concept2 logbook. It's an <span className="text-emerald-400">intelligence layer</span> that turns raw meters and seconds into actionable insights. We believe that to improve, you need to understand <em>how</em> you skied, rowed, or biked—not just how far.
+                            ReadyAll Training brings workout planning, Concept2 sync, and performance analysis into one place. Compare planned and completed workouts to see how your training is progressing.
                         </p>
                     </section>
 
@@ -450,7 +450,7 @@ export const Documentation: React.FC = () => {
                     <section className="text-center max-w-3xl mx-auto py-4">
                         <h2 className="text-2xl font-bold text-white mb-4">Team Management & Coaching</h2>
                         <p className="text-lg text-neutral-400 leading-relaxed">
-                            Logbook Companion includes a full coaching module for managing rosters, assigning workouts,
+                            ReadyAll Training includes a full coaching module for managing rosters, assigning workouts,
                             tracking erg scores, planning sessions, and organizing boatings — all from a single dashboard.
                         </p>
                     </section>

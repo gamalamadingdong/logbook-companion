@@ -322,11 +322,11 @@ export function CompletedWorkoutEntry() {
     try {
       if (id) {
         await updateCompletedWorkout(id, user.id, normalized.value);
-        toast.success('Workout updated in Logbook Companion');
+        toast.success('Workout updated in ReadyAll Training');
         navigate(`/completed-workout/${id}`);
       } else {
         const savedId = await createCompletedWorkout(user.id, normalized.value);
-        toast.success('Workout saved in Logbook Companion');
+        toast.success('Workout saved in ReadyAll Training');
         navigate(`/completed-workout/${savedId}`);
       }
     } catch (error) {

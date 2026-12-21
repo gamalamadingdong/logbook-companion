@@ -160,7 +160,7 @@ function workoutIdentifier(value: string): { column: 'id' | 'external_id'; value
     if (id.startsWith('https://')) {
         const url = new URL(id);
         if (url.origin !== 'https://logbook.readyall.org' || url.username || url.password) {
-            throw new Error('Use a Logbook Companion workout URL, UUID or Concept2 result ID.');
+            throw new Error('Use a ReadyAll Training workout URL, UUID or Concept2 result ID.');
         }
         const match = /^\/workout\/([^/]+)\/?$/.exec(url.pathname);
         if (!match) throw new Error('Invalid workout URL.');

@@ -1,8 +1,8 @@
-# Getting Started with Logbook Companion
+# Getting Started with ReadyAll Training
 
 Hey! So I built this thing to solve a problem I had with my own training. I'd been tracking workouts in a massive spreadsheet for years—you know, trying to see if I'm getting faster on my Pete Plan 8x500s, checking PRs, making sure I'm not doing too much AT work and ignoring UT2. Eventually the spreadsheet got too annoying to manage.
 
-I tried other tools (Garmin Connect, Strava, even some paid rowing apps), but they just didn't answer the specific questions I had about my training. So I built Logbook Companion for myself, and figured I'd share it in case anyone else has retired their own spreadsheet.
+I tried other tools (Garmin Connect, Strava, even some paid rowing apps), but they just didn't answer the specific questions I had about my training. So I built Logbook Companion for myself and shared it in case anyone else had retired their spreadsheet. It has since grown into ReadyAll Training.
 
 ## The Problem I Was Trying to Solve
 
@@ -20,7 +20,7 @@ I tried other tools (Garmin Connect, Strava, even some paid rowing apps), but th
 - Compare any two workouts side-by-side
 - Track PRs without thinking about it
 
-**With Logbook Companion:**
+**With ReadyAll Training:**
 > "How did my 8x500m compare?"
 
 1. Sync from C2 (takes like 2 seconds)
@@ -71,7 +71,7 @@ Intervals: [
 ]
 ```
 
-**What Logbook Companion does:**
+**What ReadyAll Training does:**
 1. Reads the interval structure
 2. Extracts the pattern: "8 repeats of 500m with 1:00 rest"
 3. Converts to **canonical RWN**: `8x500m/1:00r`
@@ -98,7 +98,7 @@ This is the part that saves you from the spreadsheet. Here's the complete data f
 ```mermaid
 graph TD
     A["🚣 You row on PM5"] --> B["Concept2 Logbook<br/>(Raw interval data)"]
-    B --> C["Sync to Logbook Companion"]
+    B --> C["Sync to ReadyAll Training"]
     C --> D["Parse C2 Data<br/>Extract: 8 intervals × 500m, 1:00 rest"]
     D --> E["Convert to Canonical RWN<br/>8x500m/1:00r"]
     E --> F{"Search for<br/>matching template"}
@@ -119,7 +119,7 @@ graph TD
 
 1. **You row**: PM5 records everything (intervals, splits, watts, HR)
 2. **C2 Logbook**: Workout syncs automatically to Concept2 as raw interval data
-3. **Sync**: Logbook Companion pulls the workout data via C2 API
+3. **Sync**: ReadyAll Training pulls the workout data via C2 API
 4. **Parse**: App reads the structure—"8 intervals, 500m each, 1:00 rest between"
 5. **Convert to canonical RWN**: Creates the standardized form `8x500m/1:00r`
 6. **Search**: Looks through your templates for one with canonical name `8x500m/1:00r`

@@ -110,10 +110,10 @@ export function buildSignupEmail(
   return {
     from: input.fromEmail,
     to: [input.adminEmail],
-    subject: `New Logbook Companion signup: ${subjectName}`,
+    subject: `New ReadyAll Training signup: ${subjectName}`,
     html: `
       <div>
-        <h2>New Logbook Companion Signup</h2>
+        <h2>New ReadyAll Training Signup</h2>
         <dl>
           <dt>Name</dt><dd>${escapeHtml(name)}</dd>
           <dt>Email</dt><dd>${escapeHtml(input.email)}</dd>

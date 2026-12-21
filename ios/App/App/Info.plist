@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-        <string>Logbook Companion</string>
+        <string>ReadyAll Training</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -34,9 +34,9 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>Logbook Companion uses Bluetooth to connect to a nearby Concept2 performance monitor.</string>
+	<string>ReadyAll Training uses Bluetooth to connect to a nearby Concept2 performance monitor.</string>
 	<key>NSBluetoothPeripheralUsageDescription</key>
-	<string>Logbook Companion uses Bluetooth to connect to a nearby Concept2 performance monitor.</string>
+	<string>ReadyAll Training uses Bluetooth to connect to a nearby Concept2 performance monitor.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>bluetooth-central</string>

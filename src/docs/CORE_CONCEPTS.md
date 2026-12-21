@@ -1,6 +1,6 @@
 # Core Concepts
 
-Welcome to Logbook Companion! This document explains the key concepts that power the platform: **Workouts**, **RWN**, and **Live Sessions**.
+Welcome to ReadyAll Training! This document explains the key concepts that power the platform: **Workouts**, **RWN**, and **Live Sessions**.
 
 ---
 

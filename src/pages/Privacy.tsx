@@ -22,7 +22,7 @@ export function Privacy() {
       </div>
 
       <p className="text-sm text-content-secondary">
-        Logbook Companion records and analyses rowing training. This policy explains what the
+        ReadyAll Training records and analyses rowing training. This policy explains what the
         application stores, why it stores it, and how to remove it.
       </p>
 
@@ -126,7 +126,7 @@ export function Privacy() {
       </section>
 
       <div className="pt-2">
-        <Link to="/" className="text-sm text-accent-primary-text underline">Back to Logbook Companion</Link>
+        <Link to="/" className="text-sm text-accent-primary-text underline">Back to ReadyAll Training</Link>
       </div>
     </main>
   );

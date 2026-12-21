@@ -17,7 +17,7 @@ const otaPublicKey = otaPublicKeyFile.toString('utf8').trim();
 
 const config: CapacitorConfig = {
   appId: 'org.readyall.logbookcompanion',
-  appName: 'Logbook Companion',
+  appName: 'ReadyAll Training',
   webDir: 'dist',
   server: {
     androidScheme: 'http',

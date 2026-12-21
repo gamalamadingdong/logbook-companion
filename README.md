@@ -1,6 +1,6 @@
-# Logbook Companion
+# ReadyAll Training
 
-**Logbook Companion** is a comprehensive rowing analytics and training platform designed to bridge the gap between planned workouts and actual performance data.
+**ReadyAll Training** is the [ReadyAll](https://readyall.org) app for athletes and coaches to plan, execute, track, and analyze training. It was originally called Logbook Companion.
 
 ## 🎯 Core Concepts
 
@@ -30,7 +30,7 @@ We provide tools to go beyond simple logbook summaries:
 - **Comparison**: Head-to-head overlay of any two workouts with support for Watts, Pace, Rate, and HR metrics.
 
 ### 4. Direct PM5 Connectivity (Beta)
-Logbook Companion can translate RWN and program a nearby Concept2 PM5 directly over Bluetooth—without creating a coach session or sending the programming request through a server.
+ReadyAll Training can translate RWN and program a nearby Concept2 PM5 directly over Bluetooth—without creating a coach session or sending the programming request through a server.
 
 - **Connect locally**: Discover and connect to a PM5 from the protected **Connect PM5** page.
 - **Program from RWN**: Send fixed-distance, fixed-time, fixed-interval, and supported variable workouts through the shared [`@readyall/erglink`](https://www.npmjs.com/package/@readyall/erglink) CSAFE implementation.
@@ -90,15 +90,15 @@ npm run mobile:sync
 
 Native CI is manual-only after PR #204; it is not triggered by pull requests. Local Android compilation requires Java 21 and an Android SDK; local iOS compilation requires macOS, Xcode, and CocoaPods. Signing, store delivery, and OTA updates are separate release concerns.
 
-The registered application identifier is `org.readyall.logbookcompanion`. The manual **iOS Beta Archive** workflow runs its recipe from `main`, builds application code from `staging`, and reads shared build variables from the GitHub `Production` environment. It exports a signed IPA only; it never promotes the website or uploads to TestFlight. See the [archive-only pipeline checkpoint](docs/concept2-mobile/mobile-delivery.md#archive-only-pipeline-checkpoint-2026-09-22) for activation and approval boundaries.
+The registered application identifier is `org.readyall.logbookcompanion`. The manual **iOS Beta Archive** workflow builds the reviewed application revision from `main`, and reads shared build variables from the GitHub `Production` environment. It exports a signed IPA only; it never promotes the website or uploads to TestFlight. See the [archive-only pipeline checkpoint](docs/concept2-mobile/mobile-delivery.md#archive-only-pipeline-checkpoint-2026-09-22) for activation and approval boundaries.
 
 ## 📚 Documentation
 
 ### User Guides
 
-New to Logbook Companion? Start here:
+New to ReadyAll Training? Start here:
 
-1. **[Getting Started](docs/user-guide/GETTING_STARTED.md)** - Why Logbook Companion? Your first workout and the complete workflow
+1. **[Getting Started](docs/user-guide/GETTING_STARTED.md)** - Why ReadyAll Training? Your first workout and the complete workflow
 2. **[RWN Guide](docs/user-guide/RWN_GUIDE.md)** - Master the workout notation syntax with examples
 3. **[Templates Guide](docs/user-guide/TEMPLATES.md)** - Unlock automatic analytics and performance tracking
 4. **[Workout Workflow](docs/user-guide/WORKOUT_WORKFLOW.md)** - Complete guide from planning to analysis

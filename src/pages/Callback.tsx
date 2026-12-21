@@ -59,10 +59,10 @@ function DevelopmentCallback() {
             <Card padding="lg" className="w-full max-w-md text-center space-y-4">
                 <h1 className="text-xl font-semibold">{failure ? 'Connection failed' : handoff ? 'Return to the app' : 'Authenticating...'}</h1>
                 <p role={failure ? 'alert' : 'status'} className="text-content-secondary">
-                    {failure || (handoff ? 'Finish connecting Concept2 in the Logbook Companion app that started this request.' : 'Connecting your Concept2 Logbook...')}
+                    {failure || (handoff ? 'Finish connecting Concept2 in the ReadyAll Training app that started this request.' : 'Connecting your Concept2 Logbook...')}
                 </p>
                 {handoff && !failure && <a href={handoff} className="min-h-11 inline-flex items-center underline text-accent-primary-text">
-                    Return to Logbook Companion
+                    Return to ReadyAll Training
                 </a>}
                 {failure && <Button className="min-h-11" onClick={() => navigate('/sync', { replace: true })}>Return to Sync</Button>}
             </Card>

@@ -4,7 +4,7 @@ Master the complete workflow from planning your training to analyzing your perfo
 
 ## The Complete Workflow: Overview
 
-Logbook Companion transforms the traditional "log and forget" approach into a continuous improvement cycle:
+ReadyAll Training transforms the traditional "log and forget" approach into a continuous improvement cycle:
 
 ```
     ┌─────────────────────────────────────────────┐
@@ -54,7 +54,7 @@ Let me show you how this works in practice with a real scenario:
 
 ### Monday Evening: The Magic Happens
 
-**You open Logbook Companion on your phone:**
+**You open ReadyAll Training on your phone:**
 
 1. **Automatic sync runs**
    - Pulls your workout from C2 Logbook
@@ -190,7 +190,7 @@ Before you row, understand what you're about to do:
 
 ## Execution Phase: The Easiest Part
 
-This is where Logbook Companion shines - **minimal manual work**.
+This is where ReadyAll Training shines - **minimal manual work**.
 
 ### Syncing from Concept2 Logbook (Recommended)
 
@@ -210,7 +210,7 @@ This is where Logbook Companion shines - **minimal manual work**.
 **Syncing workouts:**
 1. Row your workout on the erg (PM5 records it)
 2. Workout appears in Concept2 Logbook (automatic)
-3. Open Logbook Companion
+3. Open ReadyAll Training
 4. Click **"Sync Workouts"** (or it syncs automatically)
 5. New workouts appear in your logbook
 6. System automatically matches to templates
@@ -298,7 +298,7 @@ Link them together
 
 ## Analysis Phase: Where the Value Shows Up
 
-This is why you use Logbook Companion - **effortless insights**.
+This is why you use ReadyAll Training - **effortless insights**.
 
 ### Viewing Workout Details
 
