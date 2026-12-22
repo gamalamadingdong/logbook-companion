@@ -12,6 +12,9 @@ concurrency:
 
 env:
   NODE_VERSION: '20'
+  # Unsigned CI builds exercise compilation without connecting to a live backend.
+  VITE_SUPABASE_URL: 'https://mobile-ci.invalid'
+  VITE_SUPABASE_ANON_KEY: 'mobile-ci-public-placeholder'
 
 jobs:
   web-checks:
@@ -66,13 +69,10 @@ jobs:
 
   ios-simulator:
     needs: web-checks
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
-      - uses: maxim-lobanov/setup-xcode@v1
-        with:
-          xcode-version: '26'
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -94,5 +94,18 @@ jobs:
             -configuration Debug \
             -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/lc-ios-simulator" \
             CODE_SIGNING_ALLOWED=NO \
             build
+      - name: Verify the simulator app's SDK and deployment target
+        run: |
+          python3 -B <<'PY'
+          import os, pathlib, plistlib
+          build = pathlib.Path(os.environ["RUNNER_TEMP"]) / "lc-ios-simulator"
+          with (build / "Build/Products/Debug-iphonesimulator/App.app/Info.plist").open("rb") as stream:
+              info = plistlib.load(stream)
+          sdk, minimum = info["DTSDKName"], info["MinimumOSVersion"]
+          if not sdk.startswith("iphonesimulator27.") or minimum != "15.0":
+              raise SystemExit(f"Expected iOS Simulator SDK 27 and minimum iOS 15.0; found {sdk}, {minimum}.")
+          print(f"Simulator app built with {sdk}, minimum iOS {minimum}.")
+          PY

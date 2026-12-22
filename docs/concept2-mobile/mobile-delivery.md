@@ -92,6 +92,8 @@ These are future operator actions. Consult current [Apple Developer account guid
 
 ### Archive-only pipeline checkpoint (2026-09-22)
 
+The archive and unsigned iOS simulator workflows use GitHub’s Xcode 27 image. The app project and CocoaPods target iOS 15.0 or later. The archive and TestFlight upload workflows check the SDK and minimum OS in the built app. Select a fresh signed archive for TestFlight after changing either setting.
+
 The operator registered `org.readyall.logbookcompanion` and its App Store Connect record, generated a new team distribution certificate/P12 and LC-specific distribution profile, and added the seven `APPLE_*` repository secret names. The final archive run proved those signing inputs without exposing their values.
 
 Both native source projects and Capacitor now use that registered identifier. Existing debug installs with the earlier `com.readyall.logbookcompanion` identifier are a different app; no local-data migration is implied. The `logbookcompanion://app/...` auth scheme is unchanged. Remove an older debug install before native-return testing so two installed apps do not compete for that scheme; uninstalling remains an explicit operator action.

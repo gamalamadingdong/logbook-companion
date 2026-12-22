@@ -13,7 +13,7 @@ concurrency:
 jobs:
   archive:
     if: github.ref == 'refs/heads/main'
-    runs-on: macos-26
+    runs-on: xcode-27
     environment: Production
     timeout-minutes: 45
     env:
@@ -35,10 +35,10 @@ jobs:
           ruby -rxcodeproj -e 'puts "CocoaPods project editor is available."'
           cp .github/scripts/ios_signing.py "$RUNNER_TEMP/lc-ios-signing.py"
 
-      - name: Select Xcode
-        uses: maxim-lobanov/setup-xcode@v1
-        with:
-          xcode-version: '26'
+      - name: Verify archive toolchain
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
 
       - uses: actions/setup-node@v4
         with:
@@ -209,16 +209,19 @@ jobs:
       - name: Verify archived identity and record provenance
         env:
           WORKFLOW_SHA: ${{ github.sha }}
+          PYTHONPATH: .github/scripts
         run: |
           set -euo pipefail
-          python3 <<'PY'
+          python3 -B <<'PY'
           import json, os, pathlib, plistlib, subprocess, zipfile
+          from testflight_artifact import validate_ios_platform
           archive = pathlib.Path(os.environ["RUNNER_TEMP"]) / "LogbookCompanion.xcarchive"
           apps = list((archive / "Products" / "Applications").glob("*.app"))
           if len(apps) != 1:
               raise SystemExit("Expected exactly one archived application.")
           with (apps[0] / "Info.plist").open("rb") as stream:
               info = plistlib.load(stream)
+          validate_ios_platform(info)
           if info["CFBundleIdentifier"] != os.environ["LC_BUNDLE_ID"]:
               raise SystemExit("Archived app identifier does not match the registered app.")
           if info["CFBundleVersion"] != os.environ["IOS_BUILD_NUMBER"]:
@@ -234,9 +237,10 @@ jobs:
               if len(manifests) != 1:
                   raise SystemExit("Expected exactly one exported app manifest.")
               exported = plistlib.loads(ipa.read(manifests[0]))
-              for field in ["CFBundleIdentifier", "CFBundleVersion", "CFBundleShortVersionString"]:
-                  if exported[field] != info[field]:
-                      raise SystemExit("Exported IPA identity/version differs from the verified archive.")
+              for field in ["CFBundleIdentifier", "CFBundleVersion", "CFBundleShortVersionString",
+                            "DTSDKName", "MinimumOSVersion"]:
+                  if exported.get(field) != info[field]:
+                      raise SystemExit(f"Exported IPA {field} differs from the verified archive.")
               config = json.loads(ipa.read(manifests[0].removesuffix("Info.plist") + "capacitor.config.json"))
               if config["appId"] != os.environ["LC_BUNDLE_ID"] or "url" in config.get("server", {}):
                   raise SystemExit("Exported IPA contains an unexpected native runtime configuration.")
@@ -246,11 +250,13 @@ jobs:
               "sourceCommit": os.environ["SOURCE_SHA"], "workflowCommit": os.environ["WORKFLOW_SHA"],
               "runId": os.environ["GITHUB_RUN_ID"], "runAttempt": os.environ["GITHUB_RUN_ATTEMPT"],
               "concept2Environment": "development", "uploaded": False,
+              "sdk": info["DTSDKName"], "minimumOSVersion": info["MinimumOSVersion"],
           }
           (export / "build-metadata.json").write_text(json.dumps(metadata, indent=2), encoding="utf-8")
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as stream:
               stream.write("## Signed iOS archive (not uploaded)\n")
               stream.write(f"- App: `{metadata['bundleId']}`\n- Version/build: `{metadata['version']} / {metadata['build']}`\n")
+              stream.write(f"- SDK: `{metadata['sdk']}` / Minimum iOS: `{metadata['minimumOSVersion']}`\n")
               stream.write(f"- Source commit: `{metadata['sourceCommit']}`\n")
               stream.write("- TestFlight upload and installed-device authentication remain separate approval/evidence gates.\n")
           PY
