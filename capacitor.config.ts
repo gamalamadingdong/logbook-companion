@@ -26,7 +26,7 @@ const config: CapacitorConfig = {
     CapacitorUpdater: {
       autoUpdate: 'onlyDownload',
       directUpdate: false,
-      updateUrl: 'https://updates.logbook.readyall.org/updates/beta',
+      updateUrl: 'https://updates.training.readyall.org/updates/beta',
       statsUrl: '',
       appReadyTimeout: 10_000,
       resetWhenUpdate: true,

@@ -14,8 +14,9 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const APP_ID = 'org.readyall.logbookcompanion';
-const UPDATE_ORIGIN = 'https://updates.logbook.readyall.org';
+import { updateContract } from './lib/update-offer.mjs';
+
+const { appId: APP_ID, origin: UPDATE_ORIGIN } = updateContract;
 const directory = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(directory, '..');
 const webDirectory = path.join(directory, 'web');

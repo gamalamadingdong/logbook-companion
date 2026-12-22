@@ -1,5 +1,9 @@
 const APP_ID = 'org.readyall.logbookcompanion';
-const UPDATE_ORIGIN = 'https://updates.logbook.readyall.org';
+const UPDATE_ORIGIN = 'https://updates.training.readyall.org';
+const TRUSTED_BUNDLE_ORIGINS = new Set([
+  UPDATE_ORIGIN,
+  'https://updates.logbook.readyall.org',
+]);
 
 function parseSemver(value) {
   const match = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/.exec(value ?? '');
@@ -60,7 +64,14 @@ export function validateReleaseOffer(release, channel) {
     return 'invalid_bundle_url';
   }
   const expectedPath = `/releases/${encodeURIComponent(channel)}/${encodeURIComponent(release.version)}/bundle.zip`;
-  if (bundleUrl.origin !== UPDATE_ORIGIN || bundleUrl.pathname !== expectedPath || bundleUrl.search || bundleUrl.hash) {
+  if (
+    !TRUSTED_BUNDLE_ORIGINS.has(bundleUrl.origin) ||
+    bundleUrl.pathname !== expectedPath ||
+    bundleUrl.username ||
+    bundleUrl.password ||
+    bundleUrl.search ||
+    bundleUrl.hash
+  ) {
     return 'mutable_or_untrusted_bundle_url';
   }
   return null;

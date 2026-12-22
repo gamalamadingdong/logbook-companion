@@ -4,6 +4,8 @@
 
 The initial ReadyAll Training web rebrand merged in [PR #264](https://github.com/gamalamadingdong/logbook-companion/pull/264), paired with [ReadyAll hub PR #3](https://github.com/gamalamadingdong/readyall/pull/3). The owner confirmed a production smoke test after both merges. The follow-up updates the remaining public and in-app copy, repository-managed notifications, MCP display text, and iOS and Android launcher and splash resources. Use the [rollout plan](../docs/superpowers/plans/2026-12-27-readyall-ecosystem-rebrand.md) for hosted templates, store releases, and OTA verification.
 
+[Training PR #265](https://github.com/gamalamadingdong/logbook-companion/pull/265) merged the branded native source. The OTA transition adds `updates.training.readyall.org` for new native builds and future signed bundles. Both live hosts currently offer `1.0.0-beta.5`, whose immutable URL still uses the legacy host. The [OTA runbook](../updates/README.md#ota-hostname-cutover) covers the signed archive, on-device verification, and retirement criteria.
+
 Last updated: 2026-11-17
 
 ## Current work

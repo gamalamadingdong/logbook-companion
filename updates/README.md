@@ -5,7 +5,7 @@ This directory is the self-hosted Capgo-compatible update service for the LC mob
 ## Safety defaults
 
 - `release.config.json` is committed with `enabled: false`. A normal build serves `channel_halted` and cannot update a device; `npm run updates:smoke:halted` proves the generated endpoint returns no bundle URL.
-- The native shell pins `https://updates.logbook.readyall.org/updates/beta` and embeds `.capgo_key_v2.pub`.
+- New native shells pin `https://updates.training.readyall.org/updates/beta` and embed `.capgo_key_v2.pub`. Existing shells still check `https://updates.logbook.readyall.org/updates/beta`.
 - Enabled releases require the ignored RSA private key through `OTA_PRIVATE_KEY_BASE64` or `OTA_PRIVATE_KEY_FILE`.
 - Capgo v2 encryption authenticates the original bundle checksum with the private key and encrypts the bundle. The native plugin uses the embedded public key to reject altered or unsigned bundles.
 - Bundles use immutable URLs: `/releases/<channel>/<version>/bundle.zip`.
@@ -53,6 +53,14 @@ The active version is selected in `updates/active-release.json`. The signing con
 2. Verify the candidate and copy its version directory from `updates/dist/releases/beta/` to a **new** directory under `updates/releases/beta/`. Keep previously published versions immutable.
 3. Set the active beta version to the new folder name. Run `npm run build` and `npm run updates:smoke:web` to check the web output and root handler. Review the commit, checksum, compatibility and version before deploying.
 4. Check the live offer and download on the pinned domain. On an idle TestFlight device, use Diagnostics to check, install, and verify the active version and build SHA after restart.
+
+## OTA hostname cutover
+
+Both hosts serve the update project during the rollout. New signed bundles use `https://updates.training.readyall.org`. Published bundles keep their recorded URLs, including the active `1.0.0-beta.5` bundle on `https://updates.logbook.readyall.org`.
+
+1. Archive and install the branded native build with the new endpoint. Check Diagnostics on an existing build and the upgraded build to verify which endpoint each uses.
+2. Build a branded bundle with a new version and release sequence. After promotion, verify that both endpoints offer that approved bundle. On an existing device and an upgraded device, download and install it from Diagnostics and verify the active bundle version and build SHA after restart.
+3. Retire the old hostname only when no supported native build needs the old check endpoint and the active release and supported rollback paths no longer depend on old-host downloads. Preserve published artifacts at their existing URLs for as long as they are supported.
 
 ## Halting and rollback
 

@@ -4,6 +4,7 @@ import standaloneHandler from './api/updates.mjs';
 
 import { readFileSync } from 'node:fs';
 import { verifyReleaseArtifacts } from './lib/release-verification.mjs';
+import { validateReleaseOffer } from './lib/update-offer.mjs';
 
 const webBuild = process.argv.includes('--web');
 const handler = webBuild ? webHandler : standaloneHandler;
@@ -31,11 +32,12 @@ const compatible = invoke({
   is_emulator: false,
 });
 assert.equal(compatible.statusCode, 200);
-assert.match(compatible.payload.url, /^https:\/\/updates\.logbook\.readyall\.org\/releases\/beta\//);
+assert.match(compatible.payload.version, /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/);
 assert.ok(compatible.payload.checksum);
 assert.ok(compatible.payload.session_key);
-const releasePath = (webBuild ? 'dist' : 'updates/dist') + new URL(compatible.payload.url).pathname;
+const releasePath = `${webBuild ? 'dist' : 'updates/dist'}/releases/beta/${compatible.payload.version}/bundle.zip`;
 const manifest = JSON.parse(readFileSync(releasePath.replace('bundle.zip', 'manifest.json'), 'utf8'));
+assert.equal(validateReleaseOffer(manifest, 'beta'), null);
 assert.deepEqual(compatible.payload, { version: manifest.version, ...manifest.capgo });
 verifyReleaseArtifacts(manifest, readFileSync(releasePath), readFileSync('.capgo_key_v2.pub'));
 assert.equal(compatible.headers.get('Cache-Control'), 'private, no-store');
