@@ -35,10 +35,14 @@ const upToDate = {
 };
 
 describe('self-hosted mobile update offer', () => {
-  it('offers an authenticated immutable bundle to a compatible beta shell', () => {
-    expect(evaluateUpdateOffer(request, release)).toEqual({
+  it.each([
+    'updates.logbook.readyall.org',
+    'updates.training.readyall.org',
+  ])('offers an authenticated immutable bundle from %s', (host) => {
+    const capgo = { ...release.capgo, url: `https://${host}/releases/beta/${release.version}/bundle.zip` };
+    expect(evaluateUpdateOffer(request, { ...release, capgo })).toEqual({
       version: release.version,
-      ...release.capgo,
+      ...capgo,
     });
   });
 
@@ -63,6 +67,16 @@ describe('self-hosted mobile update offer', () => {
       .toBe('mutable_or_untrusted_bundle_url');
     expect(validateReleaseOffer({ ...release, capgo: { ...release.capgo, url: 'https://updates.logbook.readyall.org/bundle.zip' } }, 'beta'))
       .toBe('mutable_or_untrusted_bundle_url');
+    const newReleaseUrl = `https://updates.training.readyall.org/releases/beta/${release.version}/bundle.zip`;
+    for (const url of [
+      newReleaseUrl.replace('https:', 'http:'),
+      newReleaseUrl.replace('https://', 'https://user:password@'),
+      newReleaseUrl + '?token=mutable',
+      newReleaseUrl + '#fragment',
+    ]) {
+      expect(validateReleaseOffer({ ...release, capgo: { ...release.capgo, url } }, 'beta'))
+        .toBe('mutable_or_untrusted_bundle_url');
+    }
     expect(validateReleaseOffer(release, 'production')).toBe('wrong_channel');
   });
 
