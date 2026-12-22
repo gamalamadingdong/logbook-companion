@@ -19,6 +19,17 @@ def validate_run(run, run_id):
         raise ValueError("Select a successful manual iOS Beta Archive run from main.")
 
 
+def validate_ios_platform(info):
+    for field, prefix, minimum, label in [
+        ("DTSDKName", "iphoneos", (27, 0), "iOS SDK"),
+        ("MinimumOSVersion", "", (15, 0), "minimum iOS version"),
+    ]:
+        value = info.get(field, "")
+        match = re.fullmatch(rf"{prefix}([0-9]+)\.([0-9]+)(?:\.[0-9]+)?", value)
+        if not match or tuple(map(int, match.groups())) < minimum:
+            raise ValueError(f"IPA requires {label} {minimum[0]}.{minimum[1]} or later; found {value!r}.")
+
+
 def validate_ipa(metadata, ipa_bytes, run, run_id, build):
     if (metadata.get("runId") != run_id or metadata.get("build") != build
             or metadata.get("runAttempt") != str(run["run_attempt"])
@@ -37,6 +48,7 @@ def validate_ipa(metadata, ipa_bytes, run, run_id, build):
         if len(manifests) != 1:
             raise ValueError("Expected one application in the IPA.")
         info = plistlib.loads(ipa.read(manifests[0]))
+        validate_ios_platform(info)
         for field, expected in [
             ("CFBundleIdentifier", BUNDLE_ID), ("CFBundleVersion", build),
             ("CFBundleShortVersionString", metadata["version"]),

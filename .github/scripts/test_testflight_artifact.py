@@ -13,11 +13,12 @@ META = {"runId": "123", "runAttempt": "1", "workflowCommit": "a" * 40, "sourceCo
         "concept2Environment": "development", "uploaded": False}
 
 
-def ipa(bundle=BUNDLE_ID, build="456", remote=False):
+def ipa(bundle=BUNDLE_ID, build="456", remote=False, sdk="iphoneos27.0", minimum_ios="15.0"):
     result = io.BytesIO()
     with zipfile.ZipFile(result, "w") as archive:
         archive.writestr("Payload/App.app/Info.plist", plistlib.dumps({
-            "CFBundleIdentifier": bundle, "CFBundleVersion": build, "CFBundleShortVersionString": "1.0"}))
+            "CFBundleIdentifier": bundle, "CFBundleVersion": build, "CFBundleShortVersionString": "1.0",
+            "DTSDKName": sdk, "MinimumOSVersion": minimum_ios}))
         archive.writestr("Payload/App.app/capacitor.config.json", json.dumps({
             "appId": BUNDLE_ID, "server": {"url": "https://example.invalid"} if remote else {}}))
     return result.getvalue()
@@ -41,6 +42,12 @@ class ArtifactTests(unittest.TestCase):
                              ("bundleId", "other"), ("concept2Environment", "production")]:
             with self.subTest(field=field), self.assertRaises(ValueError):
                 validate_ipa({**copy.deepcopy(META), field: value}, ipa(), RUN, "123", "456")
+
+    def test_rejects_unsupported_ios_platform(self):
+        for sdk, minimum_ios in [("iphoneos26.5", "15.0"), ("iphoneos27.0", "14.0"),
+                                 ("iphonesimulator27.0", "15.0"), ("", "15.0"), ("iphoneos27.0", "")]:
+            with self.subTest(sdk=sdk, minimum_ios=minimum_ios), self.assertRaises(ValueError):
+                validate_ipa(META, ipa(sdk=sdk, minimum_ios=minimum_ios), RUN, "123", "456")
 
     def test_rejects_modified_ipa(self):
         for payload in [ipa(bundle="other"), ipa(build="999"), ipa(remote=True)]:
