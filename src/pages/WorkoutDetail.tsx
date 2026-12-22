@@ -1,3 +1,4 @@
+import { LoadRecovery, loadFailure } from '../components/LoadRecovery';
 import React, { useEffect, useState, useMemo } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { Activity, Zap, Wind, Clock, Timer, SplitSquareHorizontal, ExternalLink, Pencil, X, Save, AlertCircle, BookmarkPlus, BookmarkCheck, Link as LinkIcon, Search, Lightbulb, Check, Loader2, CalendarCheck } from 'lucide-react';
@@ -22,7 +23,7 @@ import { findBestMatchingTemplate, findTemplateMatchesWithConfidence, type Match
 import { supabase } from '../services/supabase';
 import type { C2ResultDetail, C2Stroke, C2Interval, C2Split } from '../api/concept2.types';
 import type { WorkoutTemplate, WorkoutStructure } from '../types/workoutStructure.types';
-import { DEMO_WORKOUTS } from '../data/demoData';
+import { findDemoWorkout } from '../data/demoWorkouts';
 import { getUserBaseline2kWatts } from '../utils/paceCalculator';
 import { useTrainingBlockMatchingContext } from '../hooks/useTrainingBlockMatchingContext';
 import { toast } from 'sonner';
@@ -93,6 +94,8 @@ export const WorkoutDetail: React.FC = () => {
     const [warmupDetection, setWarmupDetection] = useState<WarmupCooldownDetection | null>(null);
     const [warmupDismissed, setWarmupDismissed] = useState(false);
     const [applyingWarmup, setApplyingWarmup] = useState(false);
+    const [failure, setFailure] = useState<ReturnType<typeof loadFailure>>();
+    const [retry, setRetry] = useState(0);
 
     useEffect(() => {
         if (!id) return;
@@ -101,6 +104,7 @@ export const WorkoutDetail: React.FC = () => {
         const fetchData = async () => {
             setLoading(true);
             setDetail(null);
+            setFailure(undefined);
             setPendingTemplate(null);
             setLinkedTemplate(null);
             setSuggestedTemplates([]);
@@ -111,18 +115,9 @@ export const WorkoutDetail: React.FC = () => {
             setIsBenchmark(false);
             try {
                 if (isGuest) {
-                    const mockDetail = DEMO_WORKOUTS.find(w => w.id === id || w.external_id === id) as C2ResultDetail | undefined;
-                    if (mockDetail) {
-                        // Cast to C2ResultDetail - demo data has similar shape
-                        setDetail(mockDetail);
-                        // Mock strokes if available in raw_data, otherwise empty
-                        // strokes are usually fetched separately. For demo, we might not have full stroke data.
-                        // We can generate fake strokes or just use empty.
-                        // For the charts to work, we need strokes.
-                        // Let's create a minimal mock for strokes if needed, or leave empty.
-                        setStrokes([]);
-                        setBuckets({});
-                    }
+                    setDetail(findDemoWorkout(id));
+                    setStrokes([]);
+                    setBuckets({});
                 } else {
                     // Fetch detail and strokes from Supabase via workoutService
                     const [detailData, strokeData, bucketsData] = await Promise.all([
@@ -148,7 +143,7 @@ export const WorkoutDetail: React.FC = () => {
                     }
                 }
             } catch (error) {
-                console.error('Failed to fetch details from DB', error);
+                if (!cancelled) setFailure(loadFailure(error));
             } finally {
                 if (!cancelled) setLoading(false);
             }
@@ -156,7 +151,7 @@ export const WorkoutDetail: React.FC = () => {
 
         fetchData();
         return () => { cancelled = true; };
-    }, [id, isGuest, profile?.user_id]);
+    }, [id, isGuest, profile?.user_id, retry]);
 
     // Fetch Template Suggestions based on canonical name
     useEffect(() => {
@@ -268,6 +263,7 @@ export const WorkoutDetail: React.FC = () => {
         }
 
         if (!detail) return 'Workout';
+        if (isGuest && detail.workout_name) return detail.workout_name;
         const continuousName = getContinuousConcept2Name(detail);
         if (continuousName) return continuousName;
         const intervals = detail.workout?.intervals || [];
@@ -289,7 +285,7 @@ export const WorkoutDetail: React.FC = () => {
         }
         return detail.workout_name || 'Workout';
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [detail, strokes]);
+    }, [detail, strokes, isGuest]);
 
     // --- Derived State (Must be unconditional) ---
 
@@ -398,7 +394,7 @@ export const WorkoutDetail: React.FC = () => {
         const sessionPaceSeconds = detail.distance ? (totalSeconds * 500) / detail.distance : 0;
         const sessionPaceMins = Math.floor(sessionPaceSeconds / 60);
         const sessionPaceSecs = (sessionPaceSeconds % 60).toFixed(1);
-        const sessionPaceFormatted = detail.distance ? `${sessionPaceMins}:${sessionPaceSecs.padStart(4, '0')}` : '-';
+        const sessionPaceFormatted = detail.distance && totalSeconds > 0 ? `${sessionPaceMins}:${sessionPaceSecs.padStart(4, '0')}` : '-';
 
         // Work Block Analysis
         // 1. Resolve Structure
@@ -426,7 +422,7 @@ export const WorkoutDetail: React.FC = () => {
         }
 
         // 4. Calculate Work Metrics
-        const isInterval = !!detail.workout?.intervals;
+        const isInterval = Boolean(detail.workout?.intervals?.length);
 
         // Work Distance (exclude Rest segments from total distance?)
         // If we filtered for mainIndices, we sum those. 
@@ -445,7 +441,7 @@ export const WorkoutDetail: React.FC = () => {
         const avgPaceSeconds = workDistance ? (workTime * 500) / workDistance : 0;
         const avgPaceMins = Math.floor(avgPaceSeconds / 60);
         const avgPaceSecs = (avgPaceSeconds % 60).toFixed(1);
-        const avgPaceFormatted = workDistance ? `${avgPaceMins}:${avgPaceSecs.padStart(4, '0')}` : '-';
+        const avgPaceFormatted = workDistance && workTime > 0 ? `${avgPaceMins}:${avgPaceSecs.padStart(4, '0')}` : '-';
 
         return {
             avgPaceFormatted,
@@ -504,7 +500,7 @@ export const WorkoutDetail: React.FC = () => {
 
     // --- Early Returns (Conditionals) ---
     if (loading) return <div className="p-4 text-neutral-400 sm:p-8">Loading workout details...</div>;
-    if (!detail) return <div className="p-4 text-neutral-400 sm:p-8">Workout not found.</div>;
+    if (!detail) return <LoadRecovery item="Workout" failure={failure} retry={() => setRetry(count => count + 1)} />;
 
     // Helper must be available to render
     const formatTime = (time: number) => {
@@ -572,7 +568,7 @@ export const WorkoutDetail: React.FC = () => {
                         },
                         {
                             label: 'Work Time',
-                            value: formatTime(workTime * 10),
+                            value: workTime > 0 ? formatTime(workTime * 10) : '—',
                             unit: '',
                             icon: <Clock size={18} />,
                             color: 'text-emerald-400',
@@ -580,7 +576,7 @@ export const WorkoutDetail: React.FC = () => {
                         },
                         {
                             label: 'Total Time',
-                            value: formatTime(detail.time),
+                            value: detail.time > 0 ? formatTime(detail.time) : '—',
                             unit: '',
                             icon: <Timer size={18} />,
                             color: 'text-neutral-400',
@@ -672,6 +668,9 @@ export const WorkoutDetail: React.FC = () => {
                     Compare
                 </Link>
             </nav>
+                    {isGuest ? (
+                        <p className="text-sm text-content-secondary">Demo workout · Read only. Stroke samples are unavailable.</p>
+                    ) : (
             <details className="group rounded-xl border border-border bg-surface-card px-4">
                 <summary className="cursor-pointer py-3 font-medium text-content-primary">Workout actions and export</summary>
                 <div className="flex flex-wrap items-center gap-2 pb-4 [&_button]:min-h-11 [&_a]:min-h-11">
@@ -737,9 +736,10 @@ export const WorkoutDetail: React.FC = () => {
                         View on Logbook
                     </a>
                 )}
-            {!isGuest && id && <WorkoutExport workoutId={dbId ?? id} />}
+            {id && <WorkoutExport workoutId={dbId ?? id} />}
                 </div>
             </details>
+                    )}
             {/* Linked Template Display */}
             {linkedTemplate && (
                 <div className="bg-blue-600/10 border border-blue-500/30 rounded-xl p-4 mb-4">
@@ -957,7 +957,7 @@ export const WorkoutDetail: React.FC = () => {
                 </div>
             )}
 
-            {trainingBlockDay && (
+            {!isGuest && trainingBlockDay && (
                 <div className="bg-neutral-900/60 border border-neutral-800 rounded-xl p-4">
                     <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-3">
                         <div>

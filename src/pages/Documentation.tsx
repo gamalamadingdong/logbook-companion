@@ -47,7 +47,7 @@ export const Documentation: React.FC = () => {
         <div className="min-w-0 p-4 lg:p-8 max-w-5xl mx-auto space-y-6 [overflow-wrap:anywhere] [&_pre]:overflow-x-auto">
             <div className="flex flex-col gap-4">
                 <div>
-                    <h1 className="text-3xl font-bold text-white mb-2">Documentation</h1>
+                    <h1 className="text-2xl font-bold text-content-primary mb-2 sm:text-3xl">Documentation</h1>
                     <p className="text-neutral-400">
                         Guides and standards for using ReadyAll Training
                     </p>

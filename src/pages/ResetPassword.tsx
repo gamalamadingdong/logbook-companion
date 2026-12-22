@@ -116,7 +116,7 @@ export const ResetPassword: React.FC = () => {
                     <div className="inline-flex p-3 bg-red-500/10 rounded-full text-red-400 mb-4">
                         <AlertCircle size={32} />
                     </div>
-                    <h2 className="text-xl font-bold text-white mb-2">Link Expired</h2>
+                    <h1 className="text-xl font-bold text-content-primary mb-2">Link expired</h1>
                     <p className="text-neutral-400 text-sm mb-6">
                         This invite link has expired or is no longer valid.
                         Please ask your coach to send a new invitation, or use
@@ -124,9 +124,9 @@ export const ResetPassword: React.FC = () => {
                     </p>
                     <button
                         onClick={() => navigate('/login')}
-                        className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-semibold py-3 rounded-lg transition-colors"
+                        className="action-primary min-h-11 w-full text-white font-semibold py-3 rounded-lg transition-colors"
                     >
-                        Go to Login
+                        Back to sign in
                     </button>
                 </div>
             </div>
@@ -151,16 +151,16 @@ export const ResetPassword: React.FC = () => {
                     <div className="inline-flex p-3 bg-amber-500/10 rounded-full text-amber-400 mb-4">
                         <AlertCircle size={32} />
                     </div>
-                    <h2 className="text-xl font-bold text-white mb-2">Session Not Found</h2>
+                    <h1 className="text-xl font-bold text-content-primary mb-2">Password link unavailable</h1>
                     <p className="text-neutral-400 text-sm mb-6">
                         We couldn&apos;t establish a session from your link. The link may have expired
                         or already been used. Use &quot;Forgot Password&quot; on the login page to get a fresh link.
                     </p>
                     <button
                         onClick={() => navigate('/login')}
-                        className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-semibold py-3 rounded-lg transition-colors"
+                        className="action-primary min-h-11 w-full text-white font-semibold py-3 rounded-lg transition-colors"
                     >
-                        Go to Login
+                        Back to sign in
                     </button>
                 </div>
             </div>
@@ -174,9 +174,9 @@ export const ResetPassword: React.FC = () => {
                     <div className="inline-flex p-3 bg-emerald-500/10 rounded-full text-emerald-500 mb-4">
                         <CheckCircle size={32} />
                     </div>
-                    <h2 className="text-xl font-bold text-white mb-2">
-                        {isNewUser ? 'Welcome to ReadyAll!' : 'Password Updated'}
-                    </h2>
+                    <h1 className="text-xl font-bold text-content-primary mb-2">
+                        {isNewUser ? 'Welcome to ReadyAll Training!' : 'Password Updated'}
+                    </h1>
                     <p className="text-neutral-400 text-sm">
                         {isNewUser
                             ? 'Your password has been set. Redirecting to your dashboard…'
@@ -250,7 +250,7 @@ export const ResetPassword: React.FC = () => {
                     <button
                         type="submit"
                         disabled={loading}
-                        className="w-full bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-semibold py-3 rounded-lg transition-colors"
+                        className="action-primary min-h-11 w-full disabled:opacity-50 text-white font-semibold py-3 rounded-lg transition-colors"
                     >
                         {loading ? 'Updating…' : (isNewUser ? 'Set Password & Continue' : 'Update Password')}
                     </button>

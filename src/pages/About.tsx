@@ -19,7 +19,7 @@ export const About: React.FC = () => {
                         <TrainingBrand decorative className="mx-auto block w-full max-w-xl" />
                     </h1>
                     <p className="text-lg text-content-secondary max-w-2xl mx-auto leading-relaxed md:text-xl">
-                        Plan, log, and analyze your training with the ReadyAll app for athletes and coaches.
+                        Plan workouts, log training and review progress with your coach or on your own.
                     </p>
                     <div className="flex flex-wrap justify-center gap-3">
                         <Link to="/login" className="brand-action inline-flex min-h-11 items-center rounded-lg px-5 text-sm font-medium focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface-page">

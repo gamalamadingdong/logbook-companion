@@ -1,3 +1,4 @@
+import { LoadRecovery, loadFailure } from '../components/LoadRecovery';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { CalendarDays, Clock3, Pencil, Plus } from 'lucide-react';
@@ -28,7 +29,8 @@ export function CompletedWorkoutEntryDetail() {
   const { user } = useAuth();
   const [result, setResult] = useState<CompletedWorkoutEntryV1 | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+    const [failure, setFailure] = useState<ReturnType<typeof loadFailure>>();
+    const [retry, setRetry] = useState(0);
   const [publication, setPublication] = useState<DevelopmentPublication | null>(null);
   const [productionLocked, setProductionLocked] = useState(false);
   const lockProduction = useCallback(() => setProductionLocked(true), []);
@@ -36,12 +38,16 @@ export function CompletedWorkoutEntryDetail() {
   const [checkingPublication, setCheckingPublication] = useState(false);
 
   useEffect(() => {
-    if (!id || !user) return;
-    let cancelled = false;
+        if (!id || !user?.id) return;
+        setLoading(true);
+        setFailure(undefined);
+        setResult(null);
+        setPublication(null);
+        let cancelled = false;
     setProductionLocked(false);
     getCompletedWorkout(id, user.id).then((saved) => {
       if (cancelled) return;
-      if (!saved) setError('This completed workout was not found.');
+            if (!saved) setFailure('missing');
       else {
         setResult(saved.result);
         if (!legacyConcept2Enabled && saved.result.activity === 'indoor_row' && saved.result.equipment?.brand === 'concept2') {
@@ -52,18 +58,18 @@ export function CompletedWorkoutEntryDetail() {
             .finally(() => { if (!cancelled) setCheckingPublication(false); });
         }
       }
-    }).catch(() => {
-      if (!cancelled) setError('Could not load this workout. Try again.');
+        }).catch(error => {
+            if (!cancelled) setFailure(loadFailure(error));
     }).finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [id, user]);
+    }, [id, user?.id, retry]);
 
   return (
     <>
       <section className="mx-auto max-w-3xl space-y-5 px-4 pb-16 pt-6 sm:px-6 sm:pt-8">
         <Breadcrumb items={[{ label: 'Log Dashboard', to: '/' }, { label: 'Completed workout' }]} />
-        {loading ? <Card><p className="text-content-secondary" role="status">Loading workout…</p></Card> : error || !result ? (
-          <Card><p className="text-accent-danger" role="alert">{error || 'Workout not found.'}</p><Link to="/" className="mt-3 inline-block text-accent-primary underline">Back to dashboard</Link></Card>
+        {loading ? <Card><p className="text-content-secondary" role="status">Loading workout…</p></Card> : failure || !result ? (
+                    <LoadRecovery item="Completed workout" failure={failure} retry={() => setRetry(count => count + 1)} />
         ) : (
           <>
             <div className="grid grid-cols-1 gap-3 sm:flex sm:flex-wrap sm:items-start sm:justify-between">

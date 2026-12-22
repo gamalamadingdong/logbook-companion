@@ -6,6 +6,7 @@ import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContai
 import { workoutService } from '../services/workoutService';
 import { supabase } from '../services/supabase';
 import { useAuth } from '../hooks/useAuth';
+import { demoHistory } from '../data/demoWorkouts';
 import { useConcept2SyncStatus } from '../hooks/useConcept2SyncStatus';
 import { ZONES, formatSplit, splitToWatts, wattsToSplit } from '../utils/zones';
 import type { WorkoutStructure } from '../types/workoutStructure.types';
@@ -162,6 +163,7 @@ export const WorkoutHistorySelectedRangeEmpty: React.FC<WorkoutHistoryRangeContr
 );
 
 interface WorkoutHistoryContentProps {
+    readOnly?: boolean;
     history: WorkoutHistoryRow[];
     baselineWatts: number | null;
     workoutName: string;
@@ -187,6 +189,7 @@ export const WorkoutHistoryContent: React.FC<WorkoutHistoryContentProps> = ({
     history,
     baselineWatts,
     workoutName,
+    readOnly = false,
     selectedRange = 'all',
     onSelectedRangeChange = () => undefined,
     setShowTemplateLinking,
@@ -223,7 +226,7 @@ export const WorkoutHistoryContent: React.FC<WorkoutHistoryContentProps> = ({
                                 {history.length} attempts
                             </p>
                         </div>
-                        <button
+                        {!readOnly && <button
                             onClick={async () => {
                                 setShowTemplateLinking(true);
                                 setLoadingTemplates(true);
@@ -246,7 +249,7 @@ export const WorkoutHistoryContent: React.FC<WorkoutHistoryContentProps> = ({
                         >
                             <LinkIcon size={16} />
                             Link Template to All
-                        </button>
+                        </button>}
                     </div>
                     <WorkoutHistoryRangeControls selectedRange={selectedRange} onSelectedRangeChange={onSelectedRangeChange} />
                 </div>
@@ -533,7 +536,7 @@ export const WorkoutHistoryContent: React.FC<WorkoutHistoryContentProps> = ({
 
 export const WorkoutHistory: React.FC = () => {
     const { name } = useParams<{ name: string }>();
-    const { user } = useAuth();
+    const { user, isGuest } = useAuth();
     const [history, setHistory] = useState<WorkoutHistoryRow[]>([]);
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState(false);
@@ -582,7 +585,12 @@ export const WorkoutHistory: React.FC = () => {
 
         const loadData = async () => {
             try {
-                // Parallel fetch: Workout History + User Baseline
+                if (isGuest) {
+                    setHistory(demoHistory(workoutName));
+                    setBaselineWatts(null);
+                    setLoadError(false);
+                    return;
+                }
                 const [historyData, profileData] = await Promise.all([
                     workoutService.getWorkoutHistory(workoutName),
                     (async () => {
@@ -632,7 +640,7 @@ export const WorkoutHistory: React.FC = () => {
 
         void loadData();
         return () => { canceled = true; };
-    }, [retryCount, workoutName, user?.id, workoutRevision]);
+    }, [retryCount, workoutName, user?.id, workoutRevision, isGuest]);
 
     if (loading) return <LoadingSkeleton />;
 
@@ -651,7 +659,8 @@ export const WorkoutHistory: React.FC = () => {
             <EmptyState
                 icon={<Activity className="w-8 h-8" />}
                 title="No workouts found"
-                description="No workouts match your current filters."
+                description="There are no attempts for this workout."
+                action={<Link to="/" className="inline-flex min-h-11 items-center underline">Back to log</Link>}
             />
         </div>
     );
@@ -668,6 +677,7 @@ export const WorkoutHistory: React.FC = () => {
     return (
         <>
             <WorkoutHistoryContent
+                readOnly={isGuest}
                 history={filteredHistory}
                 baselineWatts={baselineWatts}
                 workoutName={workoutName}

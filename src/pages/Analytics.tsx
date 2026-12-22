@@ -1,8 +1,8 @@
 import React, { useEffect, useState, useMemo } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { supabase, getUserGoals } from '../services/supabase';
 import type { UserGoal } from '../services/supabase';
-import { BaselineInput } from '../components/analytics/BaselineInput';
+
 import { ZonePaceTrendChart } from '../components/analytics/ZonePaceTrendChart';
 import { loadHistoryPart } from '../services/analyticsHistory';
 import { calculatePRs } from '../utils/prCalculator';
@@ -118,7 +118,10 @@ export const Analytics: React.FC = () => {
 
 const AnalyticsContent = ({ userId }: { userId: string }) => {
     const { profile, isGuest } = useAuth();
-    const [activeTab, setActiveTab] = useState<'overview' | 'records' | 'steadystate' | 'powerprofile'>('overview');
+    const [params, setParams] = useSearchParams();
+    const tabs = ['overview', 'records', 'steadystate', 'powerprofile'] as const;
+    const activeTab = tabs.find(tab => tab === params.get('tab')) ?? 'overview';
+    const setActiveTab = (tab: typeof tabs[number]) => setParams({ tab }, { replace: true });
     const [loading, setLoading] = useState(true);
     const [failed, setFailed] = useState(false);
     const [reload, setReload] = useState(0);
@@ -726,7 +729,12 @@ const AnalyticsContent = ({ userId }: { userId: string }) => {
 
                         {/* Left Column: Settings & Distribution */}
                         <div className="space-y-8">
-                            <BaselineInput onUpdate={fetchData} />
+                            {!isGuest && (
+                                <Link className="inline-flex min-h-11 flex-wrap items-center gap-2 text-sm underline" to="/preferences?section=benchmarks">
+                                    {baselineWatts > 0 && <span>2k baseline · {Math.round(baselineWatts)} W</span>}
+                                    Edit training preferences
+                                </Link>
+                            )}
 
                             <div className="bg-neutral-900/50 border border-neutral-800 rounded-2xl p-6">
                                 <h3 className="text-lg font-semibold flex items-center gap-2 mb-6">
@@ -975,6 +983,7 @@ const AnalyticsContent = ({ userId }: { userId: string }) => {
             {/* PR Section */}
             {activeTab === 'records' && userId && (
                 <div className="bg-neutral-900/30 border border-neutral-800/50 rounded-2xl p-6 mt-6">
+                    {!isGuest && <Link className="inline-flex min-h-11 items-center text-sm underline" to="/preferences?section=benchmarks">Manage tracking and baselines</Link>}
                     <PRList prs={records} />
                 </div>
             )}

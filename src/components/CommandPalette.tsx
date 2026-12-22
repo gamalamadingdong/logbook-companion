@@ -27,7 +27,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({open, onClose}) =
 
 function ContentSearch({onClose}: {onClose: () => void}) {
     const navigate = useNavigate();
-    const {user, isCoach} = useAuth();
+    const {user, isCoach, isGuest} = useAuth();
     const {activeTeam, isLoadingTeam} = useCoachingContext();
     const [query, setQuery] = useState('');
     const [retry, setRetry] = useState(0);
@@ -54,6 +54,7 @@ function ContentSearch({onClose}: {onClose: () => void}) {
     const go = (href: string) => {onClose(); navigate(href);};
     const shortcuts = [
         {label:'Home', href:'/'}, {label:'Training block', href:'/training-block'},
+        ...(user && !isGuest ? [{label:'Training goals', href:'/goals'}] : []),
         {label:'Training library', href:'/library'}, {label:'Strength & mobility', href:'/library/strength-mobility'},
         {label:'Analytics', href:'/analytics'}, {label:'Concept2 sync', href:'/sync'},
         {label:'Settings', href:'/preferences'}, {label:'Documentation', href:'/docs'},

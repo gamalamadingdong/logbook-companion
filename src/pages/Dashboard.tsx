@@ -264,6 +264,7 @@ export const Dashboard: React.FC = () => {
                     </Link>
 
                     <Link to="/library" className="inline-flex min-h-11 items-center justify-center underline">Browse workouts</Link>
+                        <Link to="/goals" className="inline-flex min-h-11 items-center underline">Set training goals</Link>
                         <button onClick={() => logout()} className="text-neutral-500 hover:text-white text-sm">
                         Sign Out
                     </button>
@@ -288,6 +289,7 @@ export const Dashboard: React.FC = () => {
                             <Link className="inline-flex min-h-11 items-center underline underline-offset-4" to="/library">Browse workouts</Link>
                             <Link className="inline-flex min-h-11 items-center underline underline-offset-4" to="/pm5">Connect PM5</Link>
                             <Link className="inline-flex min-h-11 items-center underline underline-offset-4" to="/training-block">Training block</Link>
+                            {!isGuest && <Link className="inline-flex min-h-11 items-center underline underline-offset-4" to="/goals">Training goals</Link>}
                         </nav>
                     )}
                     {isTrainingBlockActive && (
