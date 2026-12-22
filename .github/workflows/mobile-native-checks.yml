@@ -97,15 +97,24 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/lc-ios-simulator" \
             CODE_SIGNING_ALLOWED=NO \
             build
-      - name: Verify the simulator app's SDK and deployment target
+      - name: Verify the simulator app's SDK, deployment target, and launch scene
         run: |
           python3 -B <<'PY'
           import os, pathlib, plistlib
           build = pathlib.Path(os.environ["RUNNER_TEMP"]) / "lc-ios-simulator"
-          with (build / "Build/Products/Debug-iphonesimulator/App.app/Info.plist").open("rb") as stream:
+          app = build / "Build/Products/Debug-iphonesimulator/App.app"
+          with (app / "Info.plist").open("rb") as stream:
               info = plistlib.load(stream)
           sdk, minimum = info["DTSDKName"], info["MinimumOSVersion"]
           if not sdk.startswith("iphonesimulator27.") or minimum != "15.0":
               raise SystemExit(f"Expected iOS Simulator SDK 27 and minimum iOS 15.0; found {sdk}, {minimum}.")
           print(f"Simulator app built with {sdk}, minimum iOS {minimum}.")
+          manifest = info.get("UIApplicationSceneManifest", {})
+          scenes = manifest.get("UISceneConfigurations", {}).get("UIWindowSceneSessionRoleApplication", [])
+          if (manifest.get("UIApplicationSupportsMultipleScenes") is not False or len(scenes) != 1
+                  or scenes[0].get("UISceneDelegateClassName") != "App.SceneDelegate"
+                  or scenes[0].get("UISceneStoryboardFile") != "Main"
+                  or "UIMainStoryboardFile" in info
+                  or not (app / "Base.lproj/Main.storyboardc").is_dir()):
+              raise SystemExit("Expected the built app to launch a single Capacitor storyboard scene.")
           PY
