@@ -4,7 +4,9 @@ const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta
 it('registers the same LC return scheme on Android and iOS', () => {
   expect(read('android/app/src/main/AndroidManifest.xml')).toContain('android:scheme="logbookcompanion" android:host="app"');
   expect(read('ios/App/App/Info.plist')).toContain('<string>logbookcompanion</string>');
-  expect(read('ios/App/App/AppDelegate.swift')).toContain('ApplicationDelegateProxy.shared.application');
+  const sceneDelegate = read('ios/App/App/SceneDelegate.swift');
+  expect(sceneDelegate).toContain('ApplicationDelegateProxy.shared.application(UIApplication.shared, open: context.url');
+  expect(sceneDelegate).toContain('ApplicationDelegateProxy.shared.application(UIApplication.shared, continue: userActivity');
 });
 it('keeps native shell identity and no remote server URL', () => {
   const config = read('capacitor.config.ts');
