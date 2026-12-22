@@ -14,7 +14,7 @@ Local Chrome ran the actual React app against demo workouts and simulated member
 
 ## Delivery order
 
-[PR #269](https://github.com/gamalamadingdong/logbook-companion/pull/269) covers Phases 1–3. Phases 4–7 build on that work in a separate local branch. Checked items track implementation. The reproduction steps and line numbers describe the original build. Phase 8 is on hold for design review.
+[PR #269](https://github.com/gamalamadingdong/logbook-companion/pull/269) covers Phases 1–3. [PR #271](https://github.com/gamalamadingdong/logbook-companion/pull/271) covers Phases 4–7. Phase 8 is implemented locally. The reproduction steps and line numbers describe the original build.
 
 ### Implementation notes for Phases 4–7
 
@@ -134,9 +134,15 @@ Home → today’s session or Log a workout → train or enter result → saved 
 
 ## 8. Complete the remaining flows
 
+Training goals now live under Train and are accessible from the training log. Analytics owns personal records and benchmark performance. Settings → Training preferences owns tracking choices and working baselines, including 2k time and split entry. Athlete profile and Training preferences each have their own Save action. Preferences saves automatically. Connections and Account & data are separate sections.
+
+The block preview uses the proposed dates until enrollment. Demo review uses the same sample attempts throughout. Unavailable links offer recovery, the library separates personal drafts from public proposals, and support sessions retain their draft while adding an exercise. Sign-in errors replace progress messages.
+
+### Original findings and acceptance criteria
+
 | Priority | Finding and action | Acceptance check |
 | --- | --- | --- |
-| P1 | **Settings.** At 390 the profile page was 2,316 px tall. Delete account, database maintenance, a blank backfill console and Delete All Workouts all preceded Save Preferences. Put Save beside the edited section. Separate account/data management, collapse maintenance and label auto-saved appearance changes. See `pages/Preferences.tsx:199–227,526–736`. | A profile change can be saved without passing a destructive action. Pending edits survive validation errors. Switching tabs gives clear feedback about just dounsaved state. |
+| P1 | **Settings.** At 390 the profile page was 2,316 px tall. Delete account, database maintenance, a blank backfill console and Delete All Workouts all preceded Save Preferences. Put Save beside the edited section. Separate account/data management, collapse maintenance and label auto-saved appearance changes. See `pages/Preferences.tsx:199–227,526–736`. | A profile change can be saved without passing a destructive action. Pending edits survive validation errors. Switching tabs gives clear feedback about unsaved changes. |
 | P1 | **Training block.** The unstarted preview showed Jul 6–Sep 27 while setup computed Dec 21–Mar 14. Configure, Turn on and the setup form competed. Use one date range from the draft, label previews clearly, and offer one state-specific action. Replace “disable completion and review writes” with a plain explanation. See `pages/TrainingBlock.tsx:2133–2170,2224–2268`. | Setup, active and paused states agree on dates and available actions. Opening a week keeps the selected day visible. No eligibility or matching logic changes. |
 | P1 | **Demo trust.** Try Demo Mode → Recent Workouts → 10k showed Invalid Date, missing distance and zero time. The sample contains 10,000 m and 40:00. `pages/WorkoutDetail.tsx:113–125` casts the log row directly to a detail object. Use the existing mapping for the demo shape in `data/demoData.ts:99–120`. Check history, comparison and guest-only controls with the same fixtures. | Demo list, detail, history and comparison agree on identity, units and dates. Never present absent samples as a measured zero. |
 | P1 | **Recovery.** Missing workout and comparison IDs show only “Workout not found.” Missing template and manual edit links have similarly limited recovery. Provide Back to log, Browse library or Retry as appropriate. Preserve entered data on transient failures. See `pages/WorkoutDetail.tsx:507`, `WorkoutComparison.tsx:326`, `CompletedWorkoutEntry.tsx:355`. | A stale link gives a safe next step without exposing data from another account. Distinguish offline, no results and expired access. |

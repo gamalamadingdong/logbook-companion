@@ -2,7 +2,21 @@ import React, { useState, useEffect } from 'react';
 import { supabase, getUserGoals, saveUserGoal, type UserGoal } from '../services/supabase';
 import { calculateWatts, calculatePaceFromWatts, formatPace } from '../utils/prCalculator';
 import { Target, Calendar, Trophy, Trash2, Plus, Save } from 'lucide-react';
+import { useAuth } from '../hooks/useAuth';
+import { Link } from 'react-router-dom';
+import { baselineSeconds } from '../utils/baselineTime';
 import { toast } from 'sonner';
+
+export function TrainingGoals() {
+    const { user, isGuest } = useAuth();
+    return (
+        <section className="mx-auto max-w-3xl space-y-5 p-4 sm:p-6">
+            <Link to="/" className="inline-flex min-h-11 items-center underline">Back to training log</Link>
+            <h1 className="text-2xl font-bold text-content-primary">Training goals</h1>
+            {user && !isGuest ? <GoalsManager key={user.id} userId={user.id} /> : <p>Sign in to set training goals.</p>}
+        </section>
+    );
+}
 
 interface GoalsManagerProps {
     userId: string;
@@ -11,6 +25,7 @@ interface GoalsManagerProps {
 export const GoalsManager: React.FC<GoalsManagerProps> = ({ userId }) => {
     const [goals, setGoals] = useState<UserGoal[]>([]);
     const [loading, setLoading] = useState(true);
+    const [saving, setSaving] = useState(false);
     const [isAdding, setIsAdding] = useState(false);
 
     // Form State
@@ -50,38 +65,20 @@ export const GoalsManager: React.FC<GoalsManagerProps> = ({ userId }) => {
             .update({ is_active: false })
             .eq('id', goalId);
 
-        if (!error) loadGoals();
+        if (error) toast.error('Could not remove this goal. Try again.');
+        else loadGoals();
     };
 
     const handleSave = async () => {
-        if (!newValue && !splitInput) return;
-
-        let finalValue = parseFloat(newValue);
-        let finalKey = null;
-
-        if (newType === 'weekly_distance') {
-            // Input is in km usually? Let's assume meters for consistency or ask user.
-            // Let's assume input is in Meters for now to be safe, standard.
-            finalValue = parseFloat(newValue);
-        } else if (newType === 'weekly_time') {
-            // Input in minutes?
-            finalValue = parseFloat(newValue) * 60; // Store as seconds? Or minutes? 
-            // Schema doesn't specify unit. Let's decide: Distance=Meters, Time=Seconds, Watts=Watts.
-        } else if (newType === 'benchmark_goal') {
-            finalKey = newMetricKey;
-            // Input is MM:SS (Split) -> Convert to Watts
-            // Parse MM:SS
-            const parts = splitInput.split(':');
-            let seconds = 0;
-            if (parts.length === 2) {
-                seconds = parseInt(parts[0]) * 60 + parseFloat(parts[1]);
-            } else {
-                seconds = parseFloat(splitInput);
-            }
-            // Standardize to Watts
-            finalValue = calculateWatts(seconds);
+        const benchmark = newType === 'benchmark_goal';
+        const amount = benchmark ? baselineSeconds(splitInput) : Number(newValue);
+        if (!Number.isFinite(amount) || amount <= 0 || (newType === 'weekly_sessions' && !Number.isInteger(amount))) {
+            toast.error(benchmark ? 'Enter a 500m split like 1:45.0.' : 'Enter a positive target. Use whole numbers for sessions.');
+            return;
         }
-
+        const finalKey = benchmark ? newMetricKey : undefined;
+        const finalValue = benchmark ? calculateWatts(amount) : newType === 'weekly_time' ? amount * 60 : amount;
+        setSaving(true);
         try {
             await saveUserGoal({
                 user_id: userId,
@@ -99,14 +96,16 @@ export const GoalsManager: React.FC<GoalsManagerProps> = ({ userId }) => {
         } catch (e) {
             console.error(e);
             toast.error('Failed to save goal.');
+        } finally {
+            setSaving(false);
         }
     };
 
     return (
         <div className="space-y-6">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                    <h3 className="text-lg font-bold text-white flex items-center gap-2">
+                    <h3 className="text-lg font-bold text-content-primary flex items-center gap-2">
                         <Trophy size={18} className="text-yellow-500" />
                         Active Goals
                     </h3>
@@ -116,7 +115,7 @@ export const GoalsManager: React.FC<GoalsManagerProps> = ({ userId }) => {
                     <button
                         type="button"
                         onClick={() => setIsAdding(true)}
-                        className="flex items-center gap-2 px-3 py-1.5 bg-emerald-500/10 text-emerald-400 rounded-lg hover:bg-emerald-500/20 transition-colors text-sm font-medium"
+                        className="flex min-h-11 items-center gap-2 px-3 py-1.5 bg-emerald-500/10 text-emerald-400 rounded-lg hover:bg-emerald-500/20 transition-colors text-sm font-medium"
                     >
                         <Plus size={16} />
                         Add Goal
@@ -133,7 +132,7 @@ export const GoalsManager: React.FC<GoalsManagerProps> = ({ userId }) => {
                                 id={goalTypeSelectId}
                                 value={newType}
                                 onChange={(e) => setNewType(e.target.value as UserGoal['type'])}
-                                className="w-full bg-neutral-900 border border-neutral-700 rounded-lg px-3 py-2 text-white text-sm focus:ring-2 focus:ring-emerald-500/50 outline-none"
+                                className="min-h-11 w-full bg-neutral-900 border border-neutral-700 rounded-lg px-3 py-2 text-content-primary text-sm focus:ring-2 focus:ring-emerald-500/50 outline-none"
                             >
                                 <option value="weekly_distance">Weekly Distance</option>
                                 <option value="weekly_time">Weekly Time</option>
@@ -150,7 +149,7 @@ export const GoalsManager: React.FC<GoalsManagerProps> = ({ userId }) => {
                                         id={benchmarkSelectId}
                                         value={newMetricKey}
                                         onChange={(e) => setNewMetricKey(e.target.value)}
-                                        className="w-full bg-neutral-900 border border-neutral-700 rounded-lg px-3 py-2 text-white text-sm focus:ring-2 focus:ring-emerald-500/50 outline-none"
+                                        className="min-h-11 w-full bg-neutral-900 border border-neutral-700 rounded-lg px-3 py-2 text-content-primary text-sm focus:ring-2 focus:ring-emerald-500/50 outline-none"
                                     >
                                         <option value="500m">500m</option>
                                         <option value="2000m">2000m</option>
@@ -161,7 +160,7 @@ export const GoalsManager: React.FC<GoalsManagerProps> = ({ userId }) => {
                                     </select>
                                 </div>
 
-                                <div className="grid grid-cols-2 gap-2">
+                                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                                     <div>
                                         <label htmlFor={splitInputId} className="block text-xs font-medium text-neutral-400 mb-1">Target Split (MM:SS.t /500m)</label>
                                         <input
@@ -170,7 +169,7 @@ export const GoalsManager: React.FC<GoalsManagerProps> = ({ userId }) => {
                                             placeholder="1:45.0"
                                             value={splitInput}
                                             onChange={(e) => setSplitInput(e.target.value)}
-                                            className="w-full bg-neutral-900 border border-neutral-700 rounded-lg px-3 py-2 text-white text-sm focus:ring-2 focus:ring-emerald-500/50 outline-none"
+                                            className="min-h-11 w-full bg-neutral-900 border border-neutral-700 rounded-lg px-3 py-2 text-content-primary text-sm focus:ring-2 focus:ring-emerald-500/50 outline-none"
                                         />
                                     </div>
                                     <div>
@@ -180,7 +179,7 @@ export const GoalsManager: React.FC<GoalsManagerProps> = ({ userId }) => {
                                             type="date"
                                             value={deadline}
                                             onChange={(e) => setDeadline(e.target.value)}
-                                            className="w-full bg-neutral-900 border border-neutral-700 rounded-lg px-3 py-2 text-white text-sm focus:ring-2 focus:ring-emerald-500/50 outline-none"
+                                            className="min-h-11 w-full bg-neutral-900 border border-neutral-700 rounded-lg px-3 py-2 text-content-primary text-sm focus:ring-2 focus:ring-emerald-500/50 outline-none"
                                         />
                                     </div>
                                 </div>
@@ -199,7 +198,7 @@ export const GoalsManager: React.FC<GoalsManagerProps> = ({ userId }) => {
                                     placeholder="0"
                                     value={newValue}
                                     onChange={(e) => setNewValue(e.target.value)}
-                                    className="w-full bg-neutral-900 border border-neutral-700 rounded-lg px-3 py-2 text-white text-sm focus:ring-2 focus:ring-emerald-500/50 outline-none"
+                                    className="min-h-11 w-full bg-neutral-900 border border-neutral-700 rounded-lg px-3 py-2 text-content-primary text-sm focus:ring-2 focus:ring-emerald-500/50 outline-none"
                                 />
                             </div>
                         )}
@@ -209,14 +208,15 @@ export const GoalsManager: React.FC<GoalsManagerProps> = ({ userId }) => {
                         <button
                             type="button"
                             onClick={() => setIsAdding(false)}
-                            className="px-3 py-2 text-neutral-400 hover:text-white text-sm transition-colors"
+                            className="min-h-11 px-3 py-2 text-neutral-400 hover:text-content-primary text-sm transition-colors"
                         >
                             Cancel
                         </button>
                         <button
                             type="button"
+                            disabled={saving}
                             onClick={handleSave}
-                            className="flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-sm font-medium transition-colors"
+                            className="action-primary flex min-h-11 items-center gap-2 px-4 py-2 text-white rounded-lg text-sm font-medium transition-colors"
                         >
                             <Save size={16} />
                             Save Goal
@@ -241,7 +241,7 @@ export const GoalsManager: React.FC<GoalsManagerProps> = ({ userId }) => {
                                     {goal.type === 'benchmark_goal' ? <Target size={20} /> : <Calendar size={20} />}
                                 </div>
                                 <div>
-                                    <h4 className="font-medium text-white">
+                                    <h4 className="font-medium text-content-primary">
                                         {goal.type === 'weekly_distance' && 'Weekly Distance'}
                                         {goal.type === 'weekly_time' && 'Weekly Time'}
                                         {goal.type === 'weekly_sessions' && 'Weekly Sessions'}
@@ -249,14 +249,10 @@ export const GoalsManager: React.FC<GoalsManagerProps> = ({ userId }) => {
                                     </h4>
                                     <p className="text-neutral-400 text-sm">
                                         Target: {' '}
-                                        <span className="text-white font-mono">
+                                        <span className="text-content-primary font-mono">
                                             {goal.type === 'weekly_distance' && `${(goal.target_value / 1000).toFixed(1)}km`}
                                             {goal.type === 'weekly_time' && `${(goal.target_value / 60).toFixed(0)} mins`}
-                                            {/* Note: Saved as Seconds above? No I saved minutes * 60 = seconds. Wait.
-                                                In save handler: `parseFloat(newValue) * 60`. 
-                                                If input 60 mins -> 3600.
-                                                Display: 3600 / 60 = 60 mins. Correct.
-                                            */}
+
                                             {goal.type === 'weekly_sessions' && `${goal.target_value} sessions`}
                                             {goal.type === 'benchmark_goal' && (() => {
                                                 const pace = calculatePaceFromWatts(goal.target_value);
@@ -269,7 +265,7 @@ export const GoalsManager: React.FC<GoalsManagerProps> = ({ userId }) => {
                             <button
                                 type="button"
                                 onClick={() => handleDelete(goal.id)}
-                                className="p-2 text-neutral-600 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors opacity-0 group-hover:opacity-100"
+                                className="min-h-11 min-w-11 p-3 text-content-secondary hover:text-red-400 hover:bg-red-500/10 rounded-lg"
                                 aria-label="Delete goal"
                                 title="Delete goal"
                             >

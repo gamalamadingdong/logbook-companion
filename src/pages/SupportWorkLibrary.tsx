@@ -383,7 +383,7 @@ function toTemplateExerciseInput(row: TemplateExerciseForm, index: number): Save
 }
 
 export const SupportWorkLibrary: React.FC = () => {
-    const { user, profile, refreshProfile } = useAuth();
+    const { user, profile, refreshProfile, isGuest } = useAuth();
     const { search: locationSearch } = useLocation();
     const templateLink = useMemo(() => parseSupportTemplateSearchLink(locationSearch), [locationSearch]);
     const [library, setLibrary] = useState<SupportLibrary>({ exercises: [], sessionTemplates: [] });
@@ -409,7 +409,7 @@ export const SupportWorkLibrary: React.FC = () => {
             setLibrary(await fetchSupportLibrary());
         } catch (err) {
             console.error('Failed to load support library', err);
-            setError('Could not load strength and mobility sessions. Try refreshing the page.');
+            setError('Could not load strength and mobility sessions.');
         } finally {
             setLoading(false);
         }
@@ -539,7 +539,7 @@ export const SupportWorkLibrary: React.FC = () => {
         availableEquipment?: string[];
         showCompatibleOnly?: boolean;
     }) => {
-        if (!user?.id || !profile) return;
+        if (isGuest || !user?.id || !profile) return;
 
         setSavingSupportPrefs(true);
         try {
@@ -561,7 +561,7 @@ export const SupportWorkLibrary: React.FC = () => {
         } finally {
             setSavingSupportPrefs(false);
         }
-    }, [profile, refreshProfile, user]);
+    }, [profile, refreshProfile, user, isGuest]);
 
     const toggleCompatibleMode = useCallback(async () => {
         const next = !showCompatibleOnly;
@@ -592,7 +592,23 @@ export const SupportWorkLibrary: React.FC = () => {
         await persistPreferences({ availableEquipment: nextList, showCompatibleOnly });
     }, [persistPreferences, showCompatibleOnly]);
 
-    const canEdit = (ownerUserId: string | null): boolean => Boolean(user?.id && ownerUserId === user.id);
+    const canEdit = (ownerUserId: string | null): boolean => Boolean(!isGuest && user?.id && ownerUserId === user.id);
+
+    const hasFilters = Boolean(search || kindFilter !== 'all' || showCompatibleOnly);
+    const clearFilters = () => {
+        setSearch('');
+        setKindFilter('all');
+        if (showCompatibleOnly) void toggleCompatibleMode();
+    };
+
+    const startSession = () => {
+        setTemplateFormError(null);
+        setTemplateForm(newTemplateForm());
+        if (!library.exercises.length) {
+            setExerciseFormError(null);
+            setExerciseForm(newExerciseForm());
+        }
+    };
 
     const saveExercise = async (event: React.FormEvent<HTMLFormElement>) => {
         event.preventDefault();
@@ -606,7 +622,7 @@ export const SupportWorkLibrary: React.FC = () => {
 
         setSaving(true);
         try {
-            await saveSupportExercise({
+            const saved = await saveSupportExercise({
                 id: exerciseForm.id,
                 userId: user.id,
                 name: exerciseForm.name,
@@ -620,8 +636,13 @@ export const SupportWorkLibrary: React.FC = () => {
                 tags: splitList(exerciseForm.tags),
             });
             setExerciseForm(null);
-            await loadLibrary();
-            toast.success('Support exercise saved.');
+            if (templateForm) {
+                setLibrary(prev => ({ ...prev, exercises: [...prev.exercises, saved] }));
+                addTemplateExercise(saved.id);
+            } else {
+                await loadLibrary();
+            }
+            toast.success(templateForm ? 'Exercise added to your session.' : 'Support exercise saved.');
         } catch (err) {
             console.error('Failed to save support exercise', err);
             toast.error('Could not save support exercise.');
@@ -709,9 +730,10 @@ export const SupportWorkLibrary: React.FC = () => {
         });
     };
 
-    const addTemplateExercise = () => {
-        if (library.exercises.length === 0) {
-            setTemplateFormError('Create an exercise before adding it to a support session.');
+    const addTemplateExercise = (exerciseId = library.exercises[0]?.id) => {
+        if (!exerciseId) {
+            setExerciseFormError(null);
+            setExerciseForm(newExerciseForm());
             return;
         }
         setTemplateFormError(null);
@@ -721,7 +743,7 @@ export const SupportWorkLibrary: React.FC = () => {
                 exercises: [
                     ...prev.exercises,
                     {
-                        exerciseId: library.exercises[0]?.id ?? '',
+                    exerciseId,
                         sets: '',
                         reps: '',
                         durationSeconds: '',
@@ -751,34 +773,27 @@ export const SupportWorkLibrary: React.FC = () => {
                         Build strength, core, mobility, prehab, and recovery sessions alongside rowing workouts.
                     </p>
                 </div>
-                <div className="flex flex-col gap-2 sm:flex-row">
-                    <Button variant="secondary" icon={<Plus size={16} />} onClick={() => setExerciseForm(newExerciseForm())}>
-                        Exercise
+                {!isGuest && <div className="flex flex-wrap gap-2">
+                    <Button disabled={loading || Boolean(error)} icon={<Plus size={16} />} onClick={startSession}>
+                        New session
                     </Button>
-                    <Button icon={<Plus size={16} />} onClick={() => setTemplateForm(newTemplateForm())}>
-                        Session
+                    <Button variant="secondary" icon={<Plus size={16} />} onClick={() => { setExerciseFormError(null); setExerciseForm(newExerciseForm()); }}>
+                        New exercise
                     </Button>
-                </div>
+                </div>}
             </div>
 
             <div className="mb-6">
                 <TrainingLibraryTabs activeMode="strength-mobility" />
             </div>
 
-            <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <Card>
-                    <p className="text-xs text-content-muted">Standard sessions</p>
-                    <p className="mt-1 text-2xl font-semibold text-content-primary">{library.sessionTemplates.length - personalTemplateCount}</p>
-                </Card>
-                <Card>
-                    <p className="text-xs text-content-muted">My sessions</p>
-                    <p className="mt-1 text-2xl font-semibold text-content-primary">{personalTemplateCount}</p>
-                </Card>
-                <Card>
-                    <p className="text-xs text-content-muted">My exercises</p>
-                    <p className="mt-1 text-2xl font-semibold text-content-primary">{personalExerciseCount}</p>
-                </Card>
-            </div>
+            {!loading && !error && (
+                <div className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-content-secondary">
+                    <span>{library.sessionTemplates.length - personalTemplateCount} standard sessions</span>
+                    <span>{personalTemplateCount} personal sessions</span>
+                    <span>{personalExerciseCount} personal exercises</span>
+                </div>
+            )}
 
             <Card className="mb-6">
                 <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
@@ -787,7 +802,7 @@ export const SupportWorkLibrary: React.FC = () => {
                             type="button"
                             onClick={() => setActiveTab('sessions')}
                             aria-pressed={activeTab === 'sessions'}
-                            className={`min-h-10 flex-1 rounded-md px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface-card sm:flex-none ${activeTab === 'sessions' ? 'bg-surface-card text-content-primary shadow-sm' : 'text-content-muted hover:text-content-primary'}`}
+                            className={`min-h-11 flex-1 rounded-md px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface-card sm:flex-none ${activeTab === 'sessions' ? 'bg-surface-card text-content-primary shadow-sm' : 'text-content-muted hover:text-content-primary'}`}
                         >
                             Sessions
                         </button>
@@ -795,7 +810,7 @@ export const SupportWorkLibrary: React.FC = () => {
                             type="button"
                             onClick={() => setActiveTab('exercises')}
                             aria-pressed={activeTab === 'exercises'}
-                            className={`min-h-10 flex-1 rounded-md px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface-card sm:flex-none ${activeTab === 'exercises' ? 'bg-surface-card text-content-primary shadow-sm' : 'text-content-muted hover:text-content-primary'}`}
+                            className={`min-h-11 flex-1 rounded-md px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface-card sm:flex-none ${activeTab === 'exercises' ? 'bg-surface-card text-content-primary shadow-sm' : 'text-content-muted hover:text-content-primary'}`}
                         >
                             Exercises
                         </button>
@@ -834,9 +849,11 @@ export const SupportWorkLibrary: React.FC = () => {
                         <span className={showCompatibleOnly ? 'text-content-primary' : 'text-content-muted'}>Compatible only</span>
                     </label>
                 </div>
-                <div className="mt-3">
-                    <p className="mb-2 text-xs text-content-muted">
-                        Pick a starting profile, then adjust individual equipment if needed. Compatibility uses strict requirements only for movements that truly need specific gear.
+                <div className="mt-2 flex flex-wrap items-start justify-between gap-2">
+                    <details className="min-w-0 flex-1">
+                        <summary className="min-h-11 cursor-pointer py-3 text-sm">Available equipment ({availableEquipment.length})</summary>
+                        <p className="mb-2 text-sm text-content-secondary">
+                            Choose a setup or select individual equipment. {!isGuest && 'Changes save automatically.'}
                     </p>
                     <div className="mb-3 flex flex-wrap gap-2">
                         {equipmentProfiles.map((profileOption) => {
@@ -874,6 +891,8 @@ export const SupportWorkLibrary: React.FC = () => {
                     {savingSupportPrefs ? (
                         <p className="mt-2 text-xs text-content-muted">Saving preferences...</p>
                     ) : null}
+                    </details>
+                    {hasFilters && <button disabled={savingSupportPrefs} type="button" className="min-h-11 text-sm underline" onClick={clearFilters}>Clear filters</button>}
                 </div>
             </Card>
 
@@ -883,6 +902,7 @@ export const SupportWorkLibrary: React.FC = () => {
                         <AlertTriangle size={16} className="mt-0.5 shrink-0" />
                         {error}
                     </p>
+                    <Button variant="secondary" onClick={() => void loadLibrary()}>Retry</Button>
                 </Card>
             )}
 
@@ -896,7 +916,7 @@ export const SupportWorkLibrary: React.FC = () => {
                 <Card>
                     <EmptyState title="Loading strength and mobility..." description="Fetching standard and personal sessions." />
                 </Card>
-            ) : activeTab === 'sessions' ? (
+            ) : error ? null : activeTab === 'sessions' ? (
                 filteredTemplates.length > 0 ? (
                     <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
                         {filteredTemplates.map((item) => {
@@ -948,7 +968,7 @@ export const SupportWorkLibrary: React.FC = () => {
                                         ))}
                                     </div>
                                     <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-                                        <Button
+                                        {!isGuest && <Button
                                             type="button"
                                             variant="secondary"
                                             size="sm"
@@ -956,7 +976,7 @@ export const SupportWorkLibrary: React.FC = () => {
                                             onClick={() => setTemplateForm(cloneTemplateToForm(template))}
                                         >
                                             Duplicate
-                                        </Button>
+                                        </Button>}
                                         {editable && (
                                             <>
                                                 <Button type="button" variant="secondary" size="sm" icon={<Edit3 size={14} />} onClick={() => setTemplateForm(templateToForm(template))}>
@@ -978,7 +998,7 @@ export const SupportWorkLibrary: React.FC = () => {
                             icon={<Layers3 size={28} />}
                             title="No support sessions found"
                             description="Create a session or clear the filters."
-                            action={<Button icon={<Plus size={16} />} onClick={() => setTemplateForm(newTemplateForm())}>New session</Button>}
+                            action={!isGuest && <Button icon={<Plus size={16} />} onClick={startSession}>New session</Button>}
                         />
                     </Card>
                 )
@@ -1048,7 +1068,7 @@ export const SupportWorkLibrary: React.FC = () => {
                         icon={<Dumbbell size={28} />}
                         title="No exercises found"
                         description="Create an exercise or clear the filters."
-                        action={<Button icon={<Plus size={16} />} onClick={() => setExerciseForm(newExerciseForm())}>New exercise</Button>}
+                        action={!isGuest && <Button icon={<Plus size={16} />} onClick={() => setExerciseForm(newExerciseForm())}>New exercise</Button>}
                     />
                 </Card>
             )}
@@ -1061,7 +1081,7 @@ export const SupportWorkLibrary: React.FC = () => {
                 open={Boolean(exerciseForm)}
                 onClose={() => setExerciseForm(null)}
                 title={exerciseForm?.id ? 'Edit exercise' : 'New exercise'}
-                description="Create reusable movement options for support sessions."
+                description={templateForm ? "Save an exercise to add it to your session. Your session draft is kept while you work." : "Create reusable movements for sessions."}
                 placement="mobile-sheet"
                 size="lg"
             >
@@ -1103,7 +1123,7 @@ export const SupportWorkLibrary: React.FC = () => {
             </Modal>
 
             <Modal
-                open={Boolean(templateForm)}
+                open={Boolean(templateForm) && !exerciseForm}
                 onClose={() => setTemplateForm(null)}
                 title={templateForm?.id ? 'Edit support session' : 'New support session'}
                 description="Build a reusable support prescription from exercises."
@@ -1144,21 +1164,21 @@ export const SupportWorkLibrary: React.FC = () => {
                         </div>
 
                         <section className="rounded-xl border border-border bg-surface-secondary p-3 sm:p-4">
-                            <div className="mb-3 flex items-center justify-between gap-3">
+                            <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
                                 <div>
                                     <h3 className="text-sm font-semibold text-content-primary">Exercises</h3>
                                     <p className="text-xs text-content-muted">Order matters. Use notes for movement-specific guidance.</p>
                                 </div>
-                                <Button
-                                    type="button"
-                                    variant="secondary"
-                                    size="sm"
-                                    icon={<Plus size={14} />}
-                                    onClick={addTemplateExercise}
-                                    title={library.exercises.length === 0 ? 'Create an exercise first' : undefined}
-                                >
-                                    Add
-                                </Button>
+                                    <div className="flex flex-wrap gap-2">
+                                        <Button type="button" variant="secondary" onClick={() => { setExerciseFormError(null); setExerciseForm(newExerciseForm()); }}>
+                                            New exercise
+                                        </Button>
+                                        {library.exercises.length > 0 && (
+                                            <Button type="button" variant="secondary" icon={<Plus size={14} />} onClick={() => addTemplateExercise()}>
+                                                Add
+                                            </Button>
+                                        )}
+                                    </div>
                             </div>
                             {templateFormError && templateFormError !== 'Session title is required.' && (
                                 <p className="mb-3 text-xs text-red-400">{templateFormError}</p>
@@ -1166,21 +1186,8 @@ export const SupportWorkLibrary: React.FC = () => {
                             {templateForm.exercises.length === 0 ? (
                                 <EmptyState
                                     title="No exercises added"
-                                    description={library.exercises.length === 0 ? 'Create an exercise first, then add it to this session.' : 'Add at least one exercise to save the session.'}
-                                    action={library.exercises.length === 0 ? (
-                                        <Button
-                                            type="button"
-                                            variant="secondary"
-                                            icon={<Plus size={16} />}
-                                            onClick={() => {
-                                                setTemplateForm(null);
-                                                setTemplateFormError(null);
-                                                setExerciseForm(newExerciseForm());
-                                            }}
-                                        >
-                                            New exercise
-                                        </Button>
-                                    ) : undefined}
+                                    description={library.exercises.length === 0 ? 'Choose New exercise above. Saving it adds it to this session.' : 'Add at least one exercise to save the session.'}
+
                                 />
                             ) : (
                                 <div className="space-y-3">

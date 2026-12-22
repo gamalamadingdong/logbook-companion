@@ -1,3 +1,4 @@
+import { LoadRecovery, loadFailure } from '../components/LoadRecovery';
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { Edit, Users, TrendingUp, Calendar, ChevronDown, ChevronUp, Clock, Target, Lightbulb, Compass, Trophy, ArrowRight, Library, ShieldCheck, GitBranchPlus, Copy, Check, Code2 } from 'lucide-react';
@@ -24,6 +25,8 @@ export const TemplateDetail: React.FC = () => {
 
     const [template, setTemplate] = useState<PublicWorkoutTemplateDetail | null>(null);
     const [loading, setLoading] = useState(true);
+    const [failure, setFailure] = useState<ReturnType<typeof loadFailure>>();
+    const [retry, setRetry] = useState(0);
     // const [starting, setStarting] = useState(false);
     const [showJson, setShowJson] = useState(false);
     const [showEditor, setShowEditor] = useState(false);
@@ -42,15 +45,23 @@ export const TemplateDetail: React.FC = () => {
     useEffect(() => {
         if (!templateId) return;
 
+        let cancelled = false;
         const loadTemplate = async () => {
+            setTemplate(null);
+            setFailure(undefined);
+            setIsOwner(false);
+            setHistory([]);
+            setPersonalBest(null);
+            setPersonalizedPaces({});
             setLoading(true);
             try {
                 const data = await fetchPublicTemplateDetail(templateId);
+                if (cancelled || !data) return;
                 setTemplate(data);
 
                 if (user?.id && data && !isAdmin) {
                     const ownedIds = await fetchOwnedTemplateIds([templateId], user.id);
-                    setIsOwner(ownedIds.includes(templateId));
+                    if (!cancelled) setIsOwner(ownedIds.includes(templateId));
                 } else {
                     setIsOwner(false);
                 }
@@ -62,11 +73,11 @@ export const TemplateDetail: React.FC = () => {
 
                     // Load history
                     const historyData = await getTemplateHistory(templateId, user.id);
-                    setHistory(historyData);
+                    if (!cancelled) setHistory(historyData);
 
                     // Load Personal Best
                     const pbData = await getTemplatePersonalBest(templateId, user.id);
-                    setPersonalBest(pbData);
+                    if (!cancelled) setPersonalBest(pbData);
 
                     // Calculate personalized paces for all targets in structure
                     if (data && data.workout_structure) {
@@ -76,18 +87,19 @@ export const TemplateDetail: React.FC = () => {
                             const pace = calculateActualPace(target, baselineWatts);
                             if (pace) paces[target] = pace;
                         });
-                        setPersonalizedPaces(paces);
+                        if (!cancelled) setPersonalizedPaces(paces);
                     }
                 }
             } catch (err) {
-                console.error('Failed to load template:', err);
+                if (!cancelled) setFailure(loadFailure(err));
             } finally {
-                setLoading(false);
+                if (!cancelled) setLoading(false);
             }
         };
 
-        loadTemplate();
-    }, [templateId, user?.id, isAdmin]);
+        void loadTemplate();
+        return () => { cancelled = true; };
+    }, [templateId, user?.id, isAdmin, retry]);
 
     const handleEditorClose = (saved: boolean) => {
         setShowEditor(false);
@@ -146,16 +158,7 @@ export const TemplateDetail: React.FC = () => {
         );
     }
 
-    if (!template) {
-        return (
-            <div className="mx-auto max-w-5xl p-4 sm:p-6">
-                <EmptyState
-                    title="Workout not found"
-                    description="That library workout could not be loaded."
-                />
-            </div>
-        );
-    }
+    if (!template) return <LoadRecovery item="Library workout" library failure={failure} retry={() => setRetry(count => count + 1)} />;
 
     // Calculate duration estimate if we have structure
     const estimate = template.workout_structure

@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import { supabase, type UserProfile } from '../services/supabase';
@@ -8,21 +8,53 @@ import { getContinuousConcept2Name, normalizeCanonicalName } from '../utils/work
 import { resolveWorkoutDurationSeconds } from '../utils/trainingBlockMatching';
 import { fetchUserPRs } from '../utils/prDetection';
 import { Loader2, Database } from 'lucide-react';
-import { GoalsManager } from '../components/GoalsManager';
+import { baselineSeconds } from '../utils/baselineTime';
+import { BaselineInput } from '../components/analytics/BaselineInput';
+import { Button } from '../components/ui/Button';
 import { DeleteAccountSection } from '../components/DeleteAccountSection';
 import { PowerBackfill } from '../components/debug/PowerBackfill';
 import { useTheme, type ThemePreference } from '../hooks/useTheme';
 import { isMeasurementUnits, type MeasurementUnits } from '../utils/unitConversion';
 
+const sections = {
+    profile: 'Athlete profile',
+    general: 'Preferences',
+    benchmarks: 'Training preferences',
+    connections: 'Connections',
+    account: 'Account & data',
+};
+type Section = keyof typeof sections;
+
 export const Preferences: React.FC = () => {
-    const { profile, loading: authLoading, refreshProfile, isCoach } = useAuth();
+    const { profile, loading, isGuest } = useAuth();
+    if (isGuest) return <div className="p-6">Sign in to manage settings. <Link className="underline" to="/">Back to demo</Link></div>;
+    if (!profile) return <div className="p-6">{loading ? 'Loading profile…' : 'Profile unavailable.'} <Link className="underline" to="/">Back to log</Link></div>;
+    return <SettingsForm key={profile.user_id} profile={profile} />;
+};
+
+function SettingsForm({ profile }: { profile: UserProfile }) {
+    const { refreshProfile, isCoach } = useAuth();
     const { themePreference, setThemePreference } = useTheme();
-    const [activeTab, setActiveTab] = useState<'general' | 'profile' | 'benchmarks' | 'goals'>('profile');
+    const [params, setParams] = useSearchParams();
+    const activeTab = (Object.keys(sections) as Section[]).find(key => key === params.get('section')) ?? 'profile';
     const [saving, setSaving] = useState(false);
     const [message, setMessage] = useState<{ type: 'success' | 'error', text: string } | null>(null);
-
-    // Form State
-    const [formData, setFormData] = useState<Partial<UserProfile>>({});
+    const [formData, setFormData] = useState(() => ({
+        display_name: profile.display_name ?? '',
+        max_heart_rate: profile.max_heart_rate?.toString() ?? '',
+        resting_heart_rate: profile.resting_heart_rate?.toString() ?? '',
+        weight_lbs: profile.weight_lbs?.toString() ?? '',
+        benchmark_preferences: profile.benchmark_preferences ?? {},
+        preferences: profile.preferences ?? {},
+    }));
+    const { display_name, max_heart_rate, resting_heart_rate, weight_lbs, benchmark_preferences } = formData;
+    const dirty = {
+        profile: display_name !== (profile.display_name ?? '') ||
+            max_heart_rate !== (profile.max_heart_rate?.toString() ?? '') ||
+            resting_heart_rate !== (profile.resting_heart_rate?.toString() ?? '') ||
+            weight_lbs !== (profile.weight_lbs?.toString() ?? ''),
+        benchmarks: JSON.stringify(benchmark_preferences) !== JSON.stringify(profile.benchmark_preferences ?? {}),
+    };
 
     // Dynamic Benchmarks
     const [extraBenchmarks, setExtraBenchmarks] = useState<{ key: string, label: string, type: 'Distance' | 'Interval' }[]>([]);
@@ -37,69 +69,67 @@ export const Preferences: React.FC = () => {
         : 'imperial';
 
     useEffect(() => {
-        if (profile) {
-            setFormData({
-                max_heart_rate: profile.max_heart_rate,
-                resting_heart_rate: profile.resting_heart_rate,
-                weight_lbs: profile.weight_lbs,
-                birth_date: profile.birth_date,
-                display_name: profile.display_name,
-                benchmark_preferences: profile.benchmark_preferences || {},
-                preferences: profile.preferences || {}
-            });
-        }
-    }, [profile]);
+        if (!dirty.profile && !dirty.benchmarks) return;
+        const warn = (event: BeforeUnloadEvent) => {
+            event.preventDefault();
+            event.returnValue = true;
+        };
+        window.addEventListener('beforeunload', warn);
+        return () => window.removeEventListener('beforeunload', warn);
+    }, [dirty.profile, dirty.benchmarks]);
 
     // Fetch unique user benchmarks when tab is activated
     useEffect(() => {
-        const loadBenchmarks = async () => {
-            if (activeTab === 'benchmarks' && profile?.user_id) {
-                setLoadingBenchmarks(true);
-                const prs = await fetchUserPRs(profile.user_id);
-
-                const uniqueLabels = new Set(prs.map(p => p.label));
-                const standardLabels = new Set([
-                    ...PR_DISTANCES.map(d => d.label),
-                    ...BENCHMARK_PATTERNS
-                ]);
-
-                const extras: typeof extraBenchmarks = [];
-                uniqueLabels.forEach(label => {
-                    if (!standardLabels.has(label)) {
-                        // Guess type based on label content
-                        // const isDist = label.endsWith('k') || label.endsWith('m') && !label.includes('x'); 
-                        // Unused var removed
-                        const sample = prs.find(p => p.label === label);
-                        extras.push({
-                            key: label,
-                            label: label,
-                            type: sample?.isInterval ? 'Interval' : 'Distance'
-                        });
-                    }
-                });
-                setExtraBenchmarks(extras);
-                setLoadingBenchmarks(false);
+        if (activeTab !== 'benchmarks') return;
+        let cancelled = false;
+        setLoadingBenchmarks(true);
+        fetchUserPRs(profile.user_id).then(prs => {
+            if (cancelled) return;
+            const standard = new Set([...PR_DISTANCES.map(d => d.label), ...BENCHMARK_PATTERNS]);
+            const extra = new Map<string, typeof extraBenchmarks[number]>();
+            for (const pr of prs) {
+                if (!standard.has(pr.label)) {
+                    extra.set(pr.label, { key: pr.label, label: pr.label, type: pr.isInterval ? 'Interval' : 'Distance' });
+                }
             }
-        };
-
-        loadBenchmarks();
-    }, [activeTab, profile?.user_id]);
+            setExtraBenchmarks([...extra.values()]);
+        }).catch(() => {
+            if (!cancelled) setMessage({ type: 'error', text: 'Could not load additional benchmarks. Reopen Training preferences to retry.' });
+        }).finally(() => {
+            if (!cancelled) setLoadingBenchmarks(false);
+        });
+        return () => { cancelled = true; };
+    }, [activeTab, profile.user_id]);
 
     const handleSave = async () => {
-        if (!profile?.user_id) return;
+        const training = activeTab === 'benchmarks';
+        if (training && Object.values(benchmark_preferences).some(pref => pref.is_tracked !== false &&
+            pref.working_baseline && !(baselineSeconds(pref.working_baseline) > 0))) {
+            setMessage({ type: 'error', text: 'Enter a positive time like 7:00 or 1:45.0 for each baseline, or leave it empty.' });
+            return;
+        }
+        if (!training && max_heart_rate && resting_heart_rate && Number(resting_heart_rate) >= Number(max_heart_rate)) {
+            setMessage({ type: 'error', text: 'Resting heart rate must be below maximum heart rate.' });
+            return;
+        }
         setSaving(true);
         setMessage(null);
 
         try {
             const { error } = await supabase
                 .from('user_profiles')
-                .update(formData)
+                .update(training ? { benchmark_preferences } : {
+                    display_name,
+                    max_heart_rate: max_heart_rate ? Number(max_heart_rate) : null,
+                    resting_heart_rate: resting_heart_rate ? Number(resting_heart_rate) : null,
+                    weight_lbs: weight_lbs ? Number(weight_lbs) : null,
+                })
                 .eq('user_id', profile.user_id);
 
             if (error) throw error;
 
             await refreshProfile();
-            setMessage({ type: 'success', text: 'Preferences saved successfully.' });
+            setMessage({ type: 'success', text: 'Changes saved.' });
         } catch (err: unknown) {
             console.error('[Preferences] Save failed:', err);
             const errorMessage = err instanceof Error ? err.message : 'Failed to save.';
@@ -141,133 +171,23 @@ export const Preferences: React.FC = () => {
         }));
     };
 
-    const toggleGeneralPreference = async (key: string) => {
-        if (!profile?.user_id) return;
-
-        const currentPrefs = formData.preferences || {};
-        const currentVal = currentPrefs[key];
-        // Default to true if undefined (for show_recommended_workouts)
-        // actually show_recommended_workouts defaults to true usually? 
-        // Logic in input checked is: checked={formData.preferences?.show_recommended_workouts !== false}
-        // So default is TRUE.
-        // If currentVal is undefined, it is implicitly true. So nextVal should be false.
-        // If currentVal is true, nextVal false.
-        // If currentVal is false, nextVal true.
-        const nextVal = currentVal === undefined ? false : !currentVal;
-
-
-        // Optimistic Update
-        const updatedPrefs = {
-            ...currentPrefs,
-            [key]: nextVal
-        };
-
-        setFormData(prev => ({
-            ...prev,
-            preferences: updatedPrefs
-        }));
-
-        // Auto-save to DB
+    const savePreference = async (change: Record<string, unknown>) => {
+        const preferences = { ...formData.preferences, ...change };
+        setSaving(true);
+        setMessage(null);
         try {
-            const { error } = await supabase
-                .from('user_profiles')
-                .update({ preferences: updatedPrefs })
-                .eq('user_id', profile.user_id);
-
+            const { error } = await supabase.from('user_profiles').update({ preferences }).eq('user_id', profile.user_id);
             if (error) throw error;
-
+            setFormData(prev => ({ ...prev, preferences }));
+            if (isThemePreference(change.theme)) setThemePreference(change.theme);
             await refreshProfile();
-            // Optional: show a transient success message if needed, 
-            // but for toggle usually visual state is enough.
-        } catch (err) {
-            console.error('[Preferences] Auto-save failed:', err);
-            setMessage({ type: 'error', text: 'Failed to save preference.' });
-            // Revert state?
-            setFormData(prev => ({
-                ...prev,
-                preferences: {
-                    ...prev.preferences,
-                    [key]: currentVal // Revert to old value
-                }
-            }));
+            setMessage({ type: 'success', text: 'Saved' });
+        } catch {
+            setMessage({ type: 'error', text: 'Could not save this preference. Try again.' });
+        } finally {
+            setSaving(false);
         }
     };
-
-    const updateThemePreference = async (nextTheme: ThemePreference) => {
-        if (!profile?.user_id) return;
-        const currentPrefs = formData.preferences || {};
-        const previousTheme = isThemePreference(currentPrefs.theme) ? currentPrefs.theme : themePreference;
-        const updatedPrefs = {
-            ...currentPrefs,
-            theme: nextTheme
-        };
-
-        setFormData(prev => ({
-            ...prev,
-            preferences: updatedPrefs
-        }));
-        setThemePreference(nextTheme);
-
-        try {
-            const { error } = await supabase
-                .from('user_profiles')
-                .update({ preferences: updatedPrefs })
-                .eq('user_id', profile.user_id);
-
-            if (error) throw error;
-
-            await refreshProfile();
-        } catch (err) {
-            console.error('[Preferences] Theme update failed:', err);
-            setMessage({ type: 'error', text: 'Failed to save theme preference.' });
-            setFormData(prev => ({
-                ...prev,
-                preferences: {
-                    ...prev.preferences,
-                    theme: previousTheme
-                }
-            }));
-            setThemePreference(previousTheme);
-        }
-    };
-
-    const updateMeasurementUnits = async (nextUnits: MeasurementUnits) => {
-        if (!profile?.user_id) return;
-        const currentPrefs = formData.preferences || {};
-        const previousUnits = isMeasurementUnits(currentPrefs.units) ? currentPrefs.units : 'imperial';
-        const updatedPrefs = {
-            ...currentPrefs,
-            units: nextUnits
-        };
-
-        setFormData(prev => ({
-            ...prev,
-            preferences: updatedPrefs
-        }));
-
-        try {
-            const { error } = await supabase
-                .from('user_profiles')
-                .update({ preferences: updatedPrefs })
-                .eq('user_id', profile.user_id);
-
-            if (error) throw error;
-
-            await refreshProfile();
-        } catch (err) {
-            console.error('[Preferences] Units update failed:', err);
-            setMessage({ type: 'error', text: 'Failed to save measurement units.' });
-            setFormData(prev => ({
-                ...prev,
-                preferences: {
-                    ...prev.preferences,
-                    units: previousUnits
-                }
-            }));
-        }
-    };
-
-    if (authLoading) return <div className="p-8 text-neutral-400">Loading profile...</div>;
 
     const allBenchmarks = [
         ...PR_DISTANCES.map(d => ({ key: d.label, label: d.label, type: 'Distance' })),
@@ -276,46 +196,36 @@ export const Preferences: React.FC = () => {
         ...extraBenchmarks
     ];
 
+    const feedback = message && (
+        <p role={message.type === 'error' ? 'alert' : 'status'} className="mt-3 text-sm text-content-primary">{message.text}</p>
+    );
+
     return (
-        <div className="mx-auto max-w-4xl space-y-6 p-4 sm:space-y-8 sm:p-6">
-            <header>
-                <h1 className="text-3xl font-bold text-neutral-100">Preferences</h1>
-                <p className="text-neutral-400 mt-2">Manage your athlete profile and tracking settings.</p>
+        <div className="mx-auto max-w-4xl space-y-4 p-4 sm:space-y-6 sm:p-6">
+            <header className="sr-only md:not-sr-only">
+                <h1 className="text-3xl font-bold text-content-primary">Settings</h1>
             </header>
-
-            {/* Tabs */}
-            <div className="flex gap-5 overflow-x-auto border-b border-neutral-800">
-                <button
-                    onClick={() => setActiveTab('general')}
-                    className={`pb-3 px-1 ${activeTab === 'general' ? 'text-emerald-500 border-b-2 border-emerald-500 font-medium' : 'text-neutral-400 hover:text-neutral-200'}`}
-                >
-                    General
-                </button>
-                <button
-                    onClick={() => setActiveTab('profile')}
-                    className={`pb-3 px-1 ${activeTab === 'profile' ? 'text-emerald-500 border-b-2 border-emerald-500 font-medium' : 'text-neutral-400 hover:text-neutral-200'}`}
-                >
-                    Athlete Profile
-                </button>
-                <button
-                    onClick={() => setActiveTab('goals')}
-                    className={`pb-3 px-1 ${activeTab === 'goals' ? 'text-emerald-500 border-b-2 border-emerald-500 font-medium' : 'text-neutral-400 hover:text-neutral-200'}`}
-                >
-                    Training Goals
-                </button>
-                <button
-                    onClick={() => setActiveTab('benchmarks')}
-                    className={`pb-3 px-1 ${activeTab === 'benchmarks' ? 'text-emerald-500 border-b-2 border-emerald-500 font-medium' : 'text-neutral-400 hover:text-neutral-200'}`}
-                >
-                    Benchmarks
-                </button>
-            </div>
-
-
+            <nav aria-label="Settings" className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+                {(Object.keys(sections) as Section[]).map(section => (
+                    <button key={section} type="button" aria-pressed={activeTab === section} disabled={saving}
+                        onClick={() => { setParams({ section }, { replace: true }); setMessage(null); }}
+                        className={`min-h-11 rounded-lg border px-3 py-2 text-sm font-medium ${activeTab === section
+                            ? 'border-emerald-500 bg-emerald-500/10 text-content-primary' : 'border-border text-content-secondary'}`}>
+                        <span>{sections[section]}</span>
+                        {(section === 'profile' || section === 'benchmarks') && dirty[section] &&
+                            <span className="block text-xs">Unsaved</span>}
+                    </button>
+                ))}
+            </nav>
             {/* Content */}
-            <div className="rounded-xl border border-neutral-800 bg-neutral-900/50 p-4 sm:p-6">
+            <form className="rounded-xl border border-border bg-surface-card p-4 sm:p-6"
+                onChange={() => setMessage(null)}
+                onSubmit={event => { event.preventDefault(); if (activeTab === 'profile' || activeTab === 'benchmarks') void handleSave(); }}>
+                <fieldset disabled={saving} className="min-w-0">
+                <legend className="mb-3 text-lg font-semibold text-content-primary">{sections[activeTab]}</legend>
                 {activeTab === 'general' && (
                     <div className="space-y-6 max-w-lg">
+                        <p className="text-sm text-content-secondary">Suggestions, theme and units save automatically.</p>
                         <div>
                             <h3 className="text-lg font-medium text-neutral-200 mb-4">Dashboard Features</h3>
                             <div className="flex flex-col gap-3 rounded-lg border border-neutral-800 bg-neutral-950 p-4 sm:flex-row sm:items-center sm:justify-between">
@@ -325,13 +235,13 @@ export const Preferences: React.FC = () => {
                                         Show daily workout suggestions on the Dashboard.
                                     </p>
                                 </div>
-                                <label className="relative inline-flex items-center cursor-pointer">
+                                <label className="relative inline-flex min-h-11 min-w-11 items-center cursor-pointer">
                                     <input
                                         type="checkbox"
                                         className="sr-only peer"
                                         aria-label="Toggle recommended workouts"
                                         checked={formData.preferences?.show_recommended_workouts !== false}
-                                        onChange={() => toggleGeneralPreference('show_recommended_workouts')}
+                                        onChange={() => savePreference({ show_recommended_workouts: formData.preferences.show_recommended_workouts === false })}
                                     />
                                     <div className="w-11 h-6 bg-neutral-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600"></div>
                                 </label>
@@ -354,7 +264,7 @@ export const Preferences: React.FC = () => {
                                         onChange={(event) => {
                                             const value = event.target.value;
                                             if (isThemePreference(value)) {
-                                                updateThemePreference(value);
+                                                savePreference({ theme: value });
                                             }
                                         }}
                                     >
@@ -382,7 +292,7 @@ export const Preferences: React.FC = () => {
                                         onChange={(event) => {
                                             const value = event.target.value;
                                             if (isMeasurementUnits(value)) {
-                                                updateMeasurementUnits(value);
+                                                savePreference({ units: value });
                                             }
                                         }}
                                     >
@@ -395,9 +305,6 @@ export const Preferences: React.FC = () => {
                     </div>
                 )}
 
-                {activeTab === 'goals' && profile?.user_id && (
-                    <GoalsManager userId={profile.user_id} />
-                )}
 
                 {activeTab === 'profile' && (
                     <div className="space-y-6 max-w-lg">
@@ -406,7 +313,7 @@ export const Preferences: React.FC = () => {
                             <input
                                 type="text"
                                 aria-label="Display Name"
-                                className="w-full bg-neutral-950 border border-neutral-800 rounded-lg px-4 py-2 text-neutral-100 focus:outline-none focus:border-emerald-500"
+                                className="min-h-11 w-full bg-neutral-950 border border-neutral-800 rounded-lg px-4 py-2 text-neutral-100 focus:outline-none focus:border-emerald-500"
                                 value={formData.display_name || ''}
                                 onChange={e => setFormData({ ...formData, display_name: e.target.value })}
                             />
@@ -415,22 +322,22 @@ export const Preferences: React.FC = () => {
                             <div>
                                 <label className="block text-sm font-medium text-neutral-400 mb-1">Max Heart Rate (bpm)</label>
                                 <input
-                                    type="number"
+                                    type="number" min="1"
                                     aria-label="Max Heart Rate"
-                                    className="w-full bg-neutral-950 border border-neutral-800 rounded-lg px-4 py-2 text-neutral-100 focus:outline-none focus:border-emerald-500"
+                                    className="min-h-11 w-full bg-neutral-950 border border-neutral-800 rounded-lg px-4 py-2 text-neutral-100 focus:outline-none focus:border-emerald-500"
                                     value={formData.max_heart_rate || ''}
-                                    onChange={e => setFormData({ ...formData, max_heart_rate: parseInt(e.target.value) || undefined })}
+                                    onChange={e => setFormData({ ...formData, max_heart_rate: e.target.value })}
                                 />
                                 <p className="text-xs text-neutral-500 mt-1">Used for Zone calculations.</p>
                             </div>
                             <div>
                                 <label className="block text-sm font-medium text-neutral-400 mb-1">Resting HR (bpm)</label>
                                 <input
-                                    type="number"
+                                    type="number" min="1"
                                     aria-label="Resting Heart Rate"
-                                    className="w-full bg-neutral-950 border border-neutral-800 rounded-lg px-4 py-2 text-neutral-100 focus:outline-none focus:border-emerald-500"
+                                    className="min-h-11 w-full bg-neutral-950 border border-neutral-800 rounded-lg px-4 py-2 text-neutral-100 focus:outline-none focus:border-emerald-500"
                                     value={formData.resting_heart_rate || ''}
-                                    onChange={e => setFormData({ ...formData, resting_heart_rate: parseInt(e.target.value) || undefined })}
+                                    onChange={e => setFormData({ ...formData, resting_heart_rate: e.target.value })}
                                 />
                             </div>
                         </div>
@@ -438,80 +345,78 @@ export const Preferences: React.FC = () => {
                             <div>
                                 <label className="block text-sm font-medium text-neutral-400 mb-1">Weight (lbs)</label>
                                 <input
-                                    type="number"
+                                    type="number" min="1"
                                     aria-label="Weight in pounds"
-                                    className="w-full bg-neutral-950 border border-neutral-800 rounded-lg px-4 py-2 text-neutral-100 focus:outline-none focus:border-emerald-500"
+                                    className="min-h-11 w-full bg-neutral-950 border border-neutral-800 rounded-lg px-4 py-2 text-neutral-100 focus:outline-none focus:border-emerald-500"
                                     value={formData.weight_lbs || ''}
-                                    onChange={e => setFormData({ ...formData, weight_lbs: parseInt(e.target.value) || undefined })}
+                                    onChange={e => setFormData({ ...formData, weight_lbs: e.target.value })}
                                 />
                             </div>
 
                         </div>
-
-                        {/* Concept2 Sync Settings - Note: Auto-sync controlled via localStorage */}
-                        <div className="mt-6 pt-6 border-t border-neutral-800">
+                    </div>
+                )}
+                {activeTab === 'connections' && (
+                    <div>
                             <h3 className="font-medium text-neutral-200 mb-3">Concept2 Sync</h3>
                             <Link to="/sync" className="inline-flex min-h-11 items-center text-sm text-content-primary underline">Manage Concept2 connection</Link>
                         </div>
-
-                        <div className="mt-6 pt-6 border-t border-neutral-800">
-                            <DeleteAccountSection isCoach={isCoach} />
-                        </div>
-                    </div>
                 )}
 
                 {activeTab === 'benchmarks' && (
-                    <div className="space-y-6">
-                        <div className="bg-blue-900/20 border border-blue-800/50 p-4 rounded-lg text-blue-200 text-sm mb-6">
-                            Uncheck benchmarks you don't want to see in your Analytics. Set a "Working Baseline" (e.g., 7:00 or 1:45.0) to track progress against a goal or current capacity instead of your all-time best.
-                        </div>
+                    <div className="space-y-2">
+                        <p className="text-sm text-content-secondary">
+                            Choose which benchmarks appear in Analytics. Enter working times in minutes and seconds.
+                            Your 2k time helps set training zones. Changing a baseline leaves personal records intact.
+                        </p>
+                        <Link className="inline-flex min-h-11 items-center text-sm underline" to="/analytics?tab=records">View records &amp; benchmarks</Link>
 
                         {loadingBenchmarks && (
                             <div className="text-sm text-neutral-500 italic mb-4">Scanning workout history for benchmarks...</div>
                         )}
 
                         <div className="overflow-x-auto rounded-lg border border-neutral-800">
-                            <table className="min-w-[34rem] w-full text-left bg-neutral-950/50">
+                            <table className="w-full table-fixed text-sm text-left bg-neutral-950/50">
                                 <thead className="bg-neutral-900 text-neutral-400 text-xs uppercase font-medium">
                                     <tr>
-                                        <th className="px-4 py-3 w-16 text-center">Track</th>
-                                        <th className="px-4 py-3">Benchmark</th>
-                                        <th className="px-4 py-3">Working Baseline</th>
+                                        <th className="w-14 py-2 text-center sm:w-20">Track</th>
+                                        <th className="px-1 py-2 sm:px-4">Benchmark</th>
+                                        <th className="px-1 py-2 sm:px-4">Working Baseline</th>
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-neutral-800">
                                     {allBenchmarks.map((b) => {
                                         const pref = formData.benchmark_preferences?.[b.key] || { is_tracked: true }; // Default true
-                                        /* Default true if not present, but if present use value.
-                                           Actually, if key is missing, it implies 'true' by default logic usually?
-                                           Let's explicitely set defaults effectively.
-                                        */
+
                                         const isTracked = pref.is_tracked !== false;
 
                                         return (
                                             <tr key={b.key} className="hover:bg-neutral-900/50 transition-colors">
-                                                <td className="px-4 py-3 text-center">
+                                                <td className="text-center">
+                                                    <label className="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center">
                                                     <input
                                                         type="checkbox"
                                                         aria-label={`Track ${b.label} benchmark`}
                                                         checked={isTracked}
                                                         onChange={() => toggleBenchmark(b.key)}
-                                                        className="w-4 h-4 rounded border-gray-600 bg-neutral-800 text-emerald-500 focus:ring-emerald-500 focus:ring-offset-neutral-900"
+                                                        className="w-5 h-5 rounded border-gray-600 bg-neutral-800 text-emerald-500 focus:ring-emerald-500 focus:ring-offset-neutral-900"
                                                     />
+                                                    </label>
                                                 </td>
-                                                <td className="px-4 py-3">
-                                                    <span className={`font-medium ${isTracked ? 'text-neutral-200' : 'text-neutral-500'}`}>{b.label}</span>
-                                                    <span className="ml-2 text-xs text-neutral-600 border border-neutral-800 px-1 rounded">{b.type}</span>
+                                                <td className="px-1 py-2 sm:px-4">
+                                                    <span className={`break-words font-medium ${isTracked ? 'text-neutral-200' : 'text-neutral-500'}`}>{b.label}</span>
+                                                    <span className="block w-fit text-xs text-content-secondary border border-neutral-800 px-1 rounded">{b.type}</span>
                                                 </td>
-                                                <td className="px-4 py-3">
-                                                    <input
-                                                        type="text"
-                                                        placeholder="e.g. 7:00"
-                                                        disabled={!isTracked}
-                                                        value={pref.working_baseline || ''}
-                                                        onChange={(e) => updateBaseline(b.key, e.target.value)}
-                                                        className="bg-transparent border-b border-neutral-800 focus:border-emerald-500 focus:outline-none text-neutral-300 w-32 px-1 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-                                                    />
+                                                <td className="px-1 py-2 sm:px-4">
+                                                    {b.key === '2k' ? (
+                                                        <BaselineInput value={pref.working_baseline ?? ''} disabled={!isTracked}
+                                                            onChange={value => updateBaseline(b.key, value)} />
+                                                    ) : (
+                                                        <input type="text" aria-label={`${b.label} working baseline`} placeholder="7:00"
+                                                            disabled={!isTracked} value={pref.working_baseline ?? ''}
+                                                            onChange={event => updateBaseline(b.key, event.target.value)}
+                                                            className="min-h-11 w-full rounded-lg border border-border bg-surface-card px-2 disabled:opacity-40" />
+                                                    )}
                                                 </td>
                                             </tr>
                                         );
@@ -522,18 +427,21 @@ export const Preferences: React.FC = () => {
                     </div>
                 )}
 
-                {/* Database Tools Section - Always visible or potentially its own tab? kept at bottom for now */}
-                <div className="mt-8 pt-8 border-t border-neutral-800">
-                    <div className="flex items-start gap-4 mb-6">
-                        <div className="p-3 bg-neutral-800 rounded-xl text-neutral-400">
-                            <Database size={24} />
-                        </div>
-                        <div>
-                            <h2 className="text-lg font-semibold text-neutral-200">Database Tools</h2>
-                            <p className="text-neutral-500 text-sm">Maintenance tasks for your workout history.</p>
-                        </div>
+                </fieldset>
+                {(activeTab === 'profile' || activeTab === 'benchmarks') && (
+                    <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-border pt-4">
+                        <Button type="submit" className="min-h-11" disabled={saving || !dirty[activeTab]}>
+                            {saving ? 'Saving…' : activeTab === 'profile' ? 'Save profile' : 'Save training preferences'}
+                        </Button>
+                        {dirty[activeTab] && <span className="text-sm text-content-secondary">Unsaved changes</span>}
                     </div>
-
+                )}
+                {activeTab !== 'account' && feedback}
+            </form>
+            {activeTab === 'account' && (
+                <div className="space-y-6">
+                    <details className="rounded-xl border border-border bg-surface-card p-4">
+                        <summary className="min-h-11 cursor-pointer py-2 font-medium">Workout maintenance</summary>
                     <div className="bg-neutral-900/30 rounded-lg p-6 border border-neutral-800 flex flex-col md:flex-row items-center justify-between gap-4">
                         <div>
                             <h3 className="text-neutral-300 font-medium">Optimize Workout Names</h3>
@@ -660,15 +568,12 @@ export const Preferences: React.FC = () => {
                             {saving ? 'Processing...' : 'Run Optimization'}
                         </button>
                     </div>
-                </div>
                 <div className="mt-8 pt-8 border-t border-neutral-800">
                     <div className="bg-neutral-900/30 rounded-lg p-6 border border-neutral-800">
                         <PowerBackfill />
                     </div>
                 </div>
-            </div>
-
-            {/* Danger Zone */}
+                    </details>
             <div className="mt-8 pt-8 border-t border-neutral-800">
                 <div className="flex items-start gap-4 mb-6">
                     <div className="p-3 bg-rose-900/20 rounded-xl text-rose-500">
@@ -685,13 +590,13 @@ export const Preferences: React.FC = () => {
                         <div>
                             <h3 className="text-neutral-300 font-medium">Delete All Workouts</h3>
                             <p className="text-neutral-500 text-sm mt-1">
-                                Permanently removes all your synced workout logs from the database.
+                                Permanently removes all workout logs, including manual entries and synced workouts.
                             </p>
                         </div>
                         <button
                             onClick={async () => {
                                 if (!window.confirm("Are you sure you want to DELETE ALL WORKOUTS? This cannot be undone.")) return;
-                                if (!window.confirm("Please confirm again. All history will be lost.")) return;
+                                if (window.prompt("Type DELETE to permanently delete every workout log.") !== 'DELETE') return;
 
                                 setSaving(true);
                                 setMessage(null);
@@ -721,21 +626,10 @@ export const Preferences: React.FC = () => {
                 </div>
             </div>
 
-            {/* Footer Actions */}
-            <div className="flex items-center justify-end space-x-4 pt-4 border-t border-neutral-800">
-                {message && (
-                    <span className={`text-sm ${message.type === 'success' ? 'text-emerald-400' : 'text-rose-400'}`}>
-                        {message.text}
-                    </span>
-                )}
-                <button
-                    onClick={handleSave}
-                    disabled={saving}
-                    className="bg-emerald-600 hover:bg-emerald-500 text-white px-6 py-2 rounded-lg font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                    {saving ? 'Saving...' : 'Save Preferences'}
-                </button>
-            </div>
+                    <DeleteAccountSection isCoach={isCoach} />
+                    {feedback}
+                </div>
+            )}
         </div>
     );
 

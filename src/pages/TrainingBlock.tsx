@@ -811,7 +811,7 @@ export const TrainingBlock: React.FC = () => {
         const loadEnrollmentAndOverrides = async () => {
             setOverridesLoaded(false);
             setHistoryError(null);
-            const fallbackPlan = buildRowing12WeekPlan();
+            const fallbackPlan = buildRowing12WeekPlan(getMondaySnappedDate());
 
             const loadPersistedPlan = async (templateKey: TrainingBlockTemplateKey, startDate: string) => {
                 try {
@@ -897,7 +897,7 @@ export const TrainingBlock: React.FC = () => {
                     setSetupOpen(true);
                     setManagementOpen(true);
                     setSetupTemplateKey(effectiveTemplateKey);
-                    setSetupStartDate(getMondaySnappedDate());
+                    setSetupStartDate(planStartDate);
                     setLogOverrides({});
                     setSupportCompletions({});
                     setReviewPersistenceMode('local');
@@ -1269,7 +1269,31 @@ export const TrainingBlock: React.FC = () => {
     const setupTemplate = availableTemplates.find((template) => template.template_key === setupTemplateKey) ?? selectedTemplate ?? STATIC_TEMPLATE_OPTION;
     const activePersonalEnrollment = trainingBlockEnrollments.find((entry) => entry.is_active) ?? null;
     const nextBlockStartDate = activePersonalEnrollment ? shiftLocalDateString(activePersonalEnrollment.end_date, 1) : null;
-    const setupEndDate = computeTrainingBlockEndDate(setupStartDate, setupTemplate.duration_weeks);
+    const setupEndDate = setupStartDate && computeTrainingBlockEndDate(setupStartDate, setupTemplate.duration_weeks);
+    const previewPending = !trainingBlockEnrollment && setupOpen &&
+        (plan.start_date !== setupStartDate || plan.template_id !== setupTemplateKey);
+    const [previewFailed, setPreviewFailed] = useState(false);
+    const [previewRetry, setPreviewRetry] = useState(0);
+
+    // Use the same published plan and fallback as Start block. Never redate an enrollment.
+    useEffect(() => {
+        setPreviewFailed(false);
+        if (!previewPending || !setupStartDate || enrollmentsLoading) return;
+        let cancelled = false;
+        const timer = window.setTimeout(async () => {
+            const next = await getTrainingBlockPlanFromDatabase(setupTemplateKey, setupStartDate).catch(() => null);
+            if (cancelled) return;
+            if (!next && setupTemplateKey !== ROWING_12_WEEK_TEMPLATE.template_id) {
+                setPreviewFailed(true);
+                return;
+            }
+            const preview = next ?? buildRowing12WeekPlan(setupStartDate);
+            setPlan(preview);
+            setPlanSource(next ? 'database' : 'static');
+            setSelectedDate(getDefaultPlanDate(preview));
+        }, 200);
+        return () => { cancelled = true; window.clearTimeout(timer); };
+    }, [previewPending, setupStartDate, setupTemplateKey, enrollmentsLoading, previewRetry]);
     const templateNameByKey = new Map(availableTemplates.map((template) => [template.template_key, template.name]));
     const getTemplateName = (templateKey: string): string => templateNameByKey.get(templateKey as TrainingBlockTemplateKey) ?? templateKey;
     const lifecycleStatus = trainingBlockEnrollment
@@ -1413,6 +1437,7 @@ export const TrainingBlock: React.FC = () => {
             setSupportCompletions({});
             setReviewPersistenceMode('local');
             setSetupOpen(true);
+            setManagementOpen(true);
             setSetupTemplateKey(selectedTemplateId as TrainingBlockTemplateKey);
             setSetupStartDate(getMondaySnappedDate());
         } catch (error) {
@@ -2122,15 +2147,16 @@ export const TrainingBlock: React.FC = () => {
                         <div className="flex flex-wrap items-center gap-2 mb-2">
                             <p className="text-xs uppercase tracking-[0.2em] text-neutral-500">Training block</p>
                             <Badge variant={trainingBlockEnrollment ? lifecycleBadgeVariant : 'warning'} dot={trainingBlockEnrollment ? lifecycleStatus === 'active' : false}>
-                                {trainingBlockEnrollment ? lifecycleStatusLabel[lifecycleStatus] : 'Setup needed'}
+                                {trainingBlockEnrollment ? lifecycleStatusLabel[lifecycleStatus] : 'Preview'}
                             </Badge>
                         </div>
-                        <h1 className="text-3xl font-bold text-white">{selectedTemplate.name}</h1>
-                        <p className="text-neutral-400 mt-2 max-w-3xl">
-                            Integrated plan view that matches Concept2 and manual workout logs to planned work in the same training week.
-                            {trainingBlockEnrollment && isTrainingBlockActive
-                                ? ' Quick checks create lightweight logs for support work; manual entry is for fuller details or deliberate rowing backfill.'
-                                : ' Setup and paused mode keep the plan visible but disable completion and review writes.'}
+                        <h1 className="text-3xl font-bold text-content-primary">{trainingBlockEnrollment ? selectedTemplate.name : setupTemplate.name}</h1>
+                        <p className="mt-2 max-w-3xl text-content-secondary">
+                            {!trainingBlockEnrollment
+                                ? 'Choose a template and start date to preview your weeks. Start the block to log completions and review matches.'
+                                : isTrainingBlockActive
+                                    ? 'Review your week and match Concept2 or manual workouts to planned sessions.'
+                                    : 'You can browse this block. Activate it to record completions and review matches.'}
                         </p>
                         {isTeamContext && (
                             <p className="text-sm text-neutral-400 mt-3">
@@ -2139,36 +2165,21 @@ export const TrainingBlock: React.FC = () => {
                         )}
                     </div>
                     <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center lg:justify-end">
-                        <div className="col-span-2 rounded-lg border border-neutral-700 bg-neutral-900/60 px-3 py-2 text-sm text-neutral-300 sm:col-span-1">
-                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                                <span className="font-medium text-white">{selectedTemplate.name}</span>
-                                <span>{formatDateLabel(plan.start_date)} - {formatDateLabel(plan.end_date)}</span>
-                                <Badge variant={trainingBlockEnrollment ? lifecycleBadgeVariant : 'warning'} size="sm">
-                                    {trainingBlockEnrollment ? lifecycleStatusLabel[lifecycleStatus] : 'Not started'}
-                                </Badge>
-                            </div>
-                        </div>
-                        <button
-                            type="button"
-                            onClick={openSetup}
-                            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-neutral-700 px-3 py-2 text-sm text-neutral-300 transition-colors hover:border-neutral-500 hover:text-white"
-                        >
-                            <Settings size={16} />
-                            Configure
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => updateTrainingBlockActive(!isTrainingBlockActive)}
-                            className={`inline-flex items-center gap-2 px-3 py-2 rounded-lg border text-sm transition-colors ${
-                                trainingBlockEnrollment && isTrainingBlockActive
-                                    ? 'border-emerald-500/50 bg-emerald-950/20 text-emerald-200 hover:border-emerald-400/70'
-                                    : 'border-neutral-700 text-neutral-300 hover:border-neutral-500 hover:text-white'
-                            }`}
-                            aria-pressed={Boolean(trainingBlockEnrollment && isTrainingBlockActive)}
-                        >
-                            <Power size={16} />
-                            {trainingBlockEnrollment && isTrainingBlockActive ? 'Active plan' : 'Turn on'}
-                        </button>
+                        {trainingBlockEnrollment ? (
+                            <>
+                                <span className="col-span-2 text-sm text-content-secondary">
+                                    {formatDateLabel(trainingBlockEnrollment.start_date)} – {formatDateLabel(trainingBlockEnrollment.end_date)}
+                                </span>
+                                <button type="button" disabled={Boolean(resumeEnrollmentId || removingEnrollmentId)}
+                                    onClick={() => isTrainingBlockActive ? updateTrainingBlockActive(false) : void resumeTrainingBlockEnrollment(trainingBlockEnrollment)}
+                                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-border px-3 text-sm">
+                                    <Power size={16} />
+                                    {isTrainingBlockActive ? 'Pause block' : trainingBlockEnrollment.status === 'scheduled' ? 'Activate now' : 'Resume block'}
+                                </button>
+                            </>
+                        ) : !setupOpen && (
+                            <button type="button" className="min-h-11 rounded-lg border border-border px-3" onClick={openSetup}>Set up block</button>
+                        )}
                         {isTeamContext && (
                             <label className="inline-flex items-center gap-2 px-4 py-2 border border-neutral-700 rounded-lg text-sm text-neutral-300">
                                 <Users size={16} />
@@ -2189,20 +2200,24 @@ export const TrainingBlock: React.FC = () => {
                                 </select>
                             </label>
                         )}
-                        <Link
-                            to={teamHomePath}
-                            className="inline-flex items-center gap-2 px-4 py-2 border border-neutral-700 rounded-lg text-sm text-neutral-300 hover:text-white hover:border-neutral-500 transition-colors"
-                        >
-                            <Calendar size={16} />
-                            {pathname.startsWith('/team-management') ? 'Team Management' : 'Team dashboard'}
-                        </Link>
-                        <Link
-                            to={teamSettingsPath}
-                            className="inline-flex items-center gap-2 px-4 py-2 border border-neutral-700 rounded-lg text-sm text-neutral-300 hover:text-white hover:border-neutral-500 transition-colors"
-                        >
-                            <ListChecks size={16} />
-                            Team settings
-                        </Link>
+                        {(isTeamContext || scopedTeamIds.length > 0) && (
+                            <>
+                                <Link
+                                    to={teamHomePath}
+                                    className="inline-flex min-h-11 items-center gap-2 px-4 py-2 border border-neutral-700 rounded-lg text-sm text-neutral-300 hover:text-white hover:border-neutral-500 transition-colors"
+                                >
+                                    <Calendar size={16} />
+                                    {pathname.startsWith('/team-management') ? 'Team Management' : 'Team dashboard'}
+                                </Link>
+                                <Link
+                                    to={teamSettingsPath}
+                                    className="inline-flex min-h-11 items-center gap-2 px-4 py-2 border border-neutral-700 rounded-lg text-sm text-neutral-300 hover:text-white hover:border-neutral-500 transition-colors"
+                                >
+                                    <ListChecks size={16} />
+                                    Team settings
+                                </Link>
+                            </>
+                        )}
                     </div>
                 </div>
 
@@ -2212,17 +2227,22 @@ export const TrainingBlock: React.FC = () => {
                     className="group"
                 >
                     <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between rounded-xl border border-border bg-surface-card px-4 py-3 text-sm font-medium text-content-primary focus:outline-none focus:ring-2 focus:ring-focus lg:hidden">
-                        Plan details and management
+                        {trainingBlockEnrollment ? 'Plan details and management' : 'Set up your block'}
                         <ChevronDown size={18} className="transition-transform group-open:rotate-180" aria-hidden="true" />
                     </summary>
                     <div className="mt-4 space-y-6 lg:mt-0 lg:block">
-                {setupOpen && (
+                    {trainingBlockEnrollment && !setupOpen && (
+                        <button type="button" className="inline-flex min-h-11 items-center gap-2 underline" onClick={openSetup}>
+                            <Settings size={16} /> Set up another block
+                        </button>
+                    )}
+                    {setupOpen && (
                     <Card variant="outlined" className="border-blue-500/30 bg-blue-950/10">
                         <form onSubmit={saveTrainingBlockSetup} className="space-y-4">
                             <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                                 <div>
-                                    <p className="text-sm font-semibold text-content-primary">Start a training block</p>
-                                    <p className="text-sm text-neutral-400 mt-1">Choose a published template and start date. Duration is fixed by the template.</p>
+                                        <p className="text-sm font-semibold text-content-primary">{trainingBlockEnrollment ? 'New block preview' : 'Preview your block'}</p>
+                                        <p className="mt-1 text-sm text-content-secondary">The template sets the number of weeks.</p>
                                 </div>
                                 {trainingBlockEnrollment && (
                                     <button
@@ -2265,33 +2285,37 @@ export const TrainingBlock: React.FC = () => {
                                     />
                                 </label>
                                 <div className="rounded-lg border border-neutral-700 bg-neutral-950/50 px-3 py-2 text-xs text-neutral-400">
-                                    <p className="uppercase tracking-wide text-neutral-500">Computed range</p>
-                                    <p className="mt-1 text-sm font-medium text-white">{formatDateLabel(setupStartDate)} - {formatDateLabel(setupEndDate)}</p>
+                                        <p className="uppercase tracking-wide text-content-secondary">Preview dates</p>
+                                        <p className="mt-1 text-sm font-medium text-content-primary" aria-live="polite">
+                                            {setupStartDate ? `${formatDateLabel(setupStartDate)} – ${formatDateLabel(setupEndDate)}` : 'Choose a start date'}
+                                        </p>
                                     <p className="mt-1">{setupTemplate.duration_weeks} weeks</p>
                                 </div>
                             </div>
-                            <div className="rounded-lg border border-neutral-800 bg-neutral-950/40 p-3">
-                                <p className="text-xs font-medium uppercase tracking-wide text-neutral-500">Setup action</p>
+                            <div className="rounded-lg border border-border bg-surface-secondary p-3">
+                                <p className="text-xs font-medium uppercase tracking-wide text-content-secondary">When should this block start?</p>
                                 <div className="mt-2 grid gap-2 sm:grid-cols-2">
                                     <button
                                         type="button"
+                                        aria-pressed={setupIntent === 'activate'}
                                         onClick={() => setSetupIntent('activate')}
                                         className={`rounded-lg border px-3 py-2 text-left text-sm transition-colors ${setupIntent === 'activate'
-                                            ? 'border-emerald-500 bg-emerald-500/10 text-white'
-                                            : 'border-neutral-700 text-neutral-300 hover:border-neutral-500 hover:text-white'}`}
+                                            ? 'border-emerald-500 bg-emerald-500/10 text-content-primary'
+                                            : 'border-border bg-surface-card text-content-secondary hover:text-content-primary'}`}
                                     >
                                         <span className="block font-medium">Activate now</span>
-                                        <span className="mt-1 block text-xs text-neutral-400">Makes this your current block and pauses other active personal blocks.</span>
+                                        <span className="mt-1 block text-xs text-content-secondary">Makes this your current block and pauses other active personal blocks.</span>
                                     </button>
                                     <button
                                         type="button"
+                                        aria-pressed={setupIntent === 'schedule'}
                                         onClick={() => setSetupIntent('schedule')}
                                         className={`rounded-lg border px-3 py-2 text-left text-sm transition-colors ${setupIntent === 'schedule'
-                                            ? 'border-blue-500 bg-blue-500/10 text-white'
-                                            : 'border-neutral-700 text-neutral-300 hover:border-neutral-500 hover:text-white'}`}
+                                            ? 'border-emerald-500 bg-emerald-500/10 text-content-primary'
+                                            : 'border-border bg-surface-card text-content-secondary hover:text-content-primary'}`}
                                     >
                                         <span className="block font-medium">Schedule for later</span>
-                                        <span className="mt-1 block text-xs text-neutral-400">Saves a future block without changing your current active block.</span>
+                                        <span className="mt-1 block text-xs text-content-secondary">Saves a future block without changing your current active block.</span>
                                     </button>
                                 </div>
                             </div>
@@ -2320,7 +2344,7 @@ export const TrainingBlock: React.FC = () => {
                                 )}
                                 <button
                                     type="submit"
-                                    disabled={setupSaving}
+                                    disabled={setupSaving || !setupStartDate || previewPending}
                                     className="inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-60"
                                 >
                                     <Power size={16} />
@@ -2374,7 +2398,7 @@ export const TrainingBlock: React.FC = () => {
                                                         View
                                                     </button>
                                                 )}
-                                                {!enrollment.is_active && (
+                                    {!isCurrentEnrollment && !enrollment.is_active && (
                                                     <button
                                                         type="button"
                                                         onClick={() => void resumeTrainingBlockEnrollment(enrollment)}
@@ -2403,28 +2427,6 @@ export const TrainingBlock: React.FC = () => {
                     </Card>
                 )}
 
-                {trainingBlockEnrollment && !isTrainingBlockActive && (
-                    <Card variant="outlined" className="border-neutral-700 bg-neutral-900/40">
-                        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                            <div>
-                                <p className="text-sm font-semibold text-content-primary">{trainingBlockEnrollment.status === 'scheduled' ? 'Scheduled plan' : 'Paused plan'}</p>
-                                <p className="text-sm text-neutral-400 mt-1">
-                                    {trainingBlockEnrollment.status === 'scheduled'
-                                        ? 'This block is scheduled for later. It remains visible for planning, but quick checks, manual completions, and review overrides are disabled until it is active.'
-                                        : 'The block remains visible for planning, but quick checks, manual completions, and review overrides are disabled until it is active.'}
-                                </p>
-                            </div>
-                            <button
-                                type="button"
-                                onClick={() => updateTrainingBlockActive(true)}
-                                className="inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-500"
-                            >
-                                <Power size={16} />
-                                {trainingBlockEnrollment.status === 'scheduled' ? 'Activate now' : 'Activate block'}
-                            </button>
-                        </div>
-                    </Card>
-                )}
 
                 {!isTeamContext && (
                     <Card variant="outlined" className="border-neutral-800 bg-neutral-900/30">
@@ -2642,6 +2644,14 @@ export const TrainingBlock: React.FC = () => {
                     </div>
                 </details>
 
+                    {previewPending ? (
+                    <div role="status" className="py-4 text-content-secondary">
+                        {!setupStartDate ? 'Choose a date to preview your weeks.' : previewFailed ? (
+                            <>Preview unavailable. <button className="min-h-11 underline" onClick={() => setPreviewRetry(value => value + 1)}>Retry</button></>
+                        ) : 'Updating preview…'}
+                    </div>
+                ) : (
+                <>
                 <Card>
                     <CardHeader
                         title={`Week ${selectedWeekSummary?.week_number ?? 1} summary`}
@@ -2708,7 +2718,8 @@ export const TrainingBlock: React.FC = () => {
                                 </div>
                                 <div className="flex max-w-full gap-1.5 overflow-x-auto pb-1">
                                     {planLogSummaries.map((weekSummary) => {
-                                        const firstDay = plan.days.find((day) => day.week_number === weekSummary.week_number);
+                                    const targetDay = plan.days.find(day => day.week_number === weekSummary.week_number && day.day_slot === selectedDay.day_slot)
+                                        ?? plan.days.find(day => day.week_number === weekSummary.week_number);
                                         const isSelected = weekSummary.week_number === selectedWeekSummary?.week_number;
                                         const coverage = Math.min(100, Math.round(weekSummary.target_coverage_ratio * 100));
 
@@ -2716,9 +2727,11 @@ export const TrainingBlock: React.FC = () => {
                                             <button
                                                 key={weekSummary.week_number}
                                                 type="button"
-                                                onClick={() => {
-                                                    if (firstDay) setSelectedDate(firstDay.date);
-                                                }}
+                                            aria-pressed={isSelected}
+                                            onClick={event => {
+                                                if (targetDay) setSelectedDate(targetDay.date);
+                                                event.currentTarget.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+                                            }}
                                                 className={`min-h-11 min-w-12 shrink-0 rounded-md border px-2 text-xs font-medium transition-colors ${
                                                     isSelected
                                                         ? 'border-emerald-500/70 bg-emerald-500/15 text-content-primary'
@@ -2745,6 +2758,7 @@ export const TrainingBlock: React.FC = () => {
                                         <button
                                             key={day.date}
                                             type="button"
+                                            aria-pressed={isSelected}
                                             onClick={() => setSelectedDate(day.date)}
                                             aria-label={`${formatWeekday(day.date)}. ${dailyLogCount} logged workout${dailyLogCount === 1 ? '' : 's'}. ${statusLabel[daySummary.status]}.`}
                                             className={`min-h-14 min-w-0 rounded-lg border px-1 py-1.5 text-center transition-colors sm:min-h-16 sm:p-2 sm:text-left ${
@@ -3547,10 +3561,9 @@ export const TrainingBlock: React.FC = () => {
                                 )}
                             </section>
                         </div>
-
-
-
                 </Card>
+                </>
+                )}
             </div>
 
             <Modal

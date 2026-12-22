@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Search, Check, X, Edit, Filter, Plus, Trash2, Play, Library, ShieldCheck, Sparkles, FilePlus2 } from 'lucide-react';
 import { EmptyState } from '../components/ui';
 import { TrainingLibraryTabs } from '../components/TrainingLibraryTabs';
@@ -41,7 +41,7 @@ const getTierBadge = (tier: WorkoutTemplateTier) => {
 };
 
 export const TemplateLibrary: React.FC = () => {
-    const { user, isAdmin } = useAuth();
+    const { user, isAdmin, isGuest } = useAuth();
     const navigate = useNavigate();
 
     const [templates, setTemplates] = useState<WorkoutTemplateListItem[]>([]);
@@ -55,9 +55,19 @@ export const TemplateLibrary: React.FC = () => {
     const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
     const [ownedTemplateIds, setOwnedTemplateIds] = useState<Set<string>>(new Set());
     const [deleting, setDeleting] = useState(false);
+    const [loadFailed, setLoadFailed] = useState(false);
+    const requestId = useRef(0);
+    const hasFilters = Boolean(search || zoneFilter || structureFilter !== 'all');
+    const clearFilters = () => {
+        setSearch('');
+        setZoneFilter('');
+        setStructureFilter('all');
+    };
 
     const loadTemplates = useCallback(async () => {
+        const request = ++requestId.current;
         setLoading(true);
+        setLoadFailed(false);
         try {
             const data = await fetchTemplates({
                 workoutType: 'erg',
@@ -66,53 +76,52 @@ export const TemplateLibrary: React.FC = () => {
                 search: search || undefined,
                 sortBy: sortOrder
             });
+            if (request !== requestId.current) return;
             setTemplates(data);
 
-            if (user?.id) {
+            if (user?.id && !isGuest) {
                 const ownedIds = await fetchOwnedTemplateIds(
                     data.map(template => template.id),
                     user.id,
                 );
+                if (request !== requestId.current) return;
                 setOwnedTemplateIds(new Set(ownedIds));
             } else {
                 setOwnedTemplateIds(new Set());
             }
             
             // Calculate total of YOUR workouts linked to templates
-            if (user?.id) {
+            if (user?.id && !isGuest) {
                 const { count, error } = await supabase
                     .from('workout_logs')
                     .select('*', { count: 'exact', head: true })
                     .eq('user_id', user.id)
                     .not('template_id', 'is', null);
                 
-                if (!error && count !== null) {
+                if (request === requestId.current && !error && count !== null) {
                     setTotalWorkoutsLinked(count);
                 }
             }
         } catch (err) {
+            if (request === requestId.current) setLoadFailed(true);
             console.error('Failed to load templates:', err);
         } finally {
-            setLoading(false);
+            if (request === requestId.current) setLoading(false);
         }
-    }, [search, zoneFilter, structureFilter, sortOrder, user?.id]);
+    }, [search, zoneFilter, structureFilter, sortOrder, user?.id, isGuest]);
 
     useEffect(() => {
-        loadTemplates();
-    }, [loadTemplates]);
-
-    // Debounced search
-    useEffect(() => {
-        const timer = setTimeout(() => {
-            loadTemplates();
-        }, 300);
+        // Invalidate stale results as soon as filters change, including during the debounce.
+        requestId.current++;
+        const timer = setTimeout(() => void loadTemplates(), search ? 250 : 0);
         return () => clearTimeout(timer);
     }, [search, loadTemplates]);
 
     const handleEditorClose = (saved: boolean) => {
         setEditingId(null);
         if (saved) {
-            loadTemplates();
+            if (hasFilters) clearFilters();
+            else void loadTemplates();
         }
     };
 
@@ -186,7 +195,13 @@ export const TemplateLibrary: React.FC = () => {
                     </p>
                 </div>
                 <TrainingLibraryTabs activeMode="rowing" />
-                <div className="grid grid-cols-2 gap-3 sm:flex sm:flex-wrap sm:items-center">
+                <div className="flex flex-wrap items-center gap-3">
+                    {user && !isGuest && (
+                        <button onClick={() => setEditingId('new')}
+                            className="action-primary inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg px-4 font-semibold sm:w-auto">
+                            <Plus size={18} /> New personal draft
+                        </button>
+                    )}
                     {isAdmin && selectedIds.size > 0 && (
                         <button
                             onClick={handleBulkDelete}
@@ -206,22 +221,6 @@ export const TemplateLibrary: React.FC = () => {
                             Review Proposals
                         </Link>
                     )}
-                    {user && (
-                        <button
-                            onClick={() => setEditingId('new')}
-                            className="flex min-h-11 items-center justify-center gap-2 rounded-lg bg-neutral-800 px-4 py-2 text-white transition-colors hover:bg-neutral-700"
-                        >
-                            <Plus size={18} />
-                            New Draft
-                        </button>
-                    )}
-                    <Link
-                        to="/library/propose"
-                        className="flex min-h-11 items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-white transition-colors hover:bg-emerald-500"
-                    >
-                        <FilePlus2 size={18} />
-                        Propose Workout
-                    </Link>
                 </div>
             </div>
 
@@ -232,7 +231,8 @@ export const TemplateLibrary: React.FC = () => {
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-500" size={18} />
                     <input
                         type="text"
-                        placeholder="Search templates..."
+                        aria-label="Search rowing workouts"
+                        placeholder="Search rowing workouts…"
                         value={search}
                         onChange={e => setSearch(e.target.value)}
                         className="min-h-11 w-full rounded-lg border border-neutral-800 bg-neutral-900 py-2 pl-10 pr-4 text-white placeholder-neutral-500 focus:border-emerald-500 focus:outline-none"
@@ -277,7 +277,18 @@ export const TemplateLibrary: React.FC = () => {
                         <option value="missing">✗ Needs Structure</option>
                     </select>
                 </div>
+                {hasFilters && <button type="button" className="min-h-11 underline" onClick={clearFilters}>Clear filters</button>}
             </div>
+
+            {user && !isGuest && (
+                <details className="mb-4 rounded-lg border border-border px-4">
+                    <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium">Share a workout with the community</summary>
+                    <p className="text-sm text-content-secondary">Submit a proposal for review. Approved workouts appear in the public library.</p>
+                    <Link className="inline-flex min-h-11 items-center gap-2 text-sm underline" to="/library/propose">
+                        <FilePlus2 size={16} /> Propose a public workout
+                    </Link>
+                </details>
+            )}
 
             {/* Summary */}
             <div className="mb-4 flex flex-wrap gap-x-4 gap-y-2 text-sm">
@@ -302,20 +313,14 @@ export const TemplateLibrary: React.FC = () => {
             <div className="bg-neutral-900/50 border border-neutral-800 rounded-xl overflow-hidden">
                 {loading ? (
                     <div className="p-12 text-center text-neutral-500">Loading templates...</div>
+                ) : loadFailed ? (
+                    <EmptyState title="Could not load workouts" description={navigator.onLine ? 'Please try again.' : 'Reconnect to browse the library.'}
+                        action={<button className="min-h-11 underline" onClick={() => void loadTemplates()}>Retry</button>} />
                 ) : templates.length === 0 ? (
                     <EmptyState
                         icon={<Library className="w-8 h-8" />}
-                        title="No templates yet"
-                        description="Browse published workouts or submit one to the community review queue."
-                        action={
-                            <Link
-                                to="/library/propose"
-                                className="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-500 transition-colors text-sm"
-                            >
-                                <FilePlus2 className="w-4 h-4 inline mr-1" />
-                                Propose Workout
-                            </Link>
-                        }
+                        title={hasFilters ? 'No matching workouts' : 'No workouts yet'}
+                        description={hasFilters ? 'Try another search or clear the filters.' : user && !isGuest ? 'Create a personal draft to get started.' : 'Check back for published workouts.'}
                     />
                 ) : (
                     <>

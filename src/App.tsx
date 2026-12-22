@@ -40,6 +40,7 @@ const WorkoutDetail = lazyNamed(() => import('./pages/WorkoutDetail'), 'WorkoutD
 const CompletedWorkoutEntry = lazyNamed(() => import('./pages/CompletedWorkoutEntry'), 'CompletedWorkoutEntry');
 const CompletedWorkoutEntryDetail = lazyNamed(() => import('./pages/CompletedWorkoutEntryDetail'), 'CompletedWorkoutEntryDetail');
 const PM5Connection = lazyNamed(() => import('./pages/PM5Connection'), 'PM5Connection');
+const TrainingGoals = lazyNamed(() => import('./components/GoalsManager'), 'TrainingGoals');
 const Preferences = lazyNamed(() => import('./pages/Preferences'), 'Preferences');
 const Diagnostics = lazyNamed(() => import('./pages/Diagnostics'), 'Diagnostics');
 const WorkoutHistory = lazyNamed(() => import('./pages/WorkoutHistory'), 'WorkoutHistory');
@@ -219,7 +220,8 @@ const AppContent: React.FC = () => {
           <Route path="/completed-workout/new" element={<ProtectedRoute><CompletedWorkoutEntry /></ProtectedRoute>} />
           <Route path="/completed-workout/:id/edit" element={<ProtectedRoute><CompletedWorkoutEntry /></ProtectedRoute>} />
           <Route path="/completed-workout/:id" element={<ProtectedRoute><CompletedWorkoutEntryDetail /></ProtectedRoute>} />
-          <Route path="/pm5" element={<ProtectedRoute><PM5Connection /></ProtectedRoute>} />
+          <Route path="/goals" element={<ProtectedRoute><TrainingGoals /></ProtectedRoute>} />
+                <Route path="/pm5" element={<ProtectedRoute><PM5Connection /></ProtectedRoute>} />
           <Route
             path="/preferences"
             element={

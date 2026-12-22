@@ -4,7 +4,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useCoachingContext } from '../hooks/useCoachingContext';
 import { useAuth } from '../hooks/useAuth';
-import { Blocks, Bluetooth, Bug, LogOut, Home, TrendingUp, Database, Link as LinkIcon, Settings, MessageSquare, BookOpen, Users, Library, Search, RefreshCw } from 'lucide-react';
+import { Blocks, Target, Bluetooth, Bug, LogOut, Home, TrendingUp, Database, Link as LinkIcon, Settings, MessageSquare, BookOpen, Users, Library, Search, RefreshCw } from 'lucide-react';
 import { useConcept2SyncStatus } from '../hooks/useConcept2SyncStatus';
 import { NotificationBell } from './NotificationBell';
 import { FeedbackModal } from './FeedbackModal';
@@ -41,7 +41,7 @@ const mobileTitleOverrides: Record<string, string> = {
 };
 
 export const Layout: React.FC<LayoutProps> = ({ children }) => {
-    const { logout, profile, user, isAdmin, isCoach } = useAuth();
+    const { logout, profile, user, isAdmin, isCoach, isGuest } = useAuth();
     const location = useLocation();
     const sidebar = React.useRef<HTMLElement>(null);
     useEffect(() => {
@@ -126,6 +126,7 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
         ...(Capacitor.isNativePlatform() ? [{ path: '/pm5', label: 'Connect PM5', icon: Bluetooth }] : []),
         { path: '/library', label: 'Training library', icon: Library },
         { path: '/training-block', label: 'Training block', icon: Blocks },
+        ...(user && !isGuest ? [{ path: '/goals', label: 'Training goals', icon: Target }] : []),
         { path: '/analytics', label: 'Analytics', icon: TrendingUp },
         { path: '/sync', label: 'Concept2 sync', icon: Database },
         ...(user && !isLoadingTeam && (hasTeam || !isCoach) ? [
@@ -313,7 +314,7 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
                 onClose={() => setMobileMenuOpen(false)}
                 isCoach={isCoach}
                 isAdmin={isAdmin}
-                signedIn={!!user}
+                signedIn={!!user && !isGuest}
                 hasTeam={hasTeam === true}
                 onFeedback={() => setFeedbackOpen(true)}
             />

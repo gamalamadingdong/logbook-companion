@@ -45,7 +45,7 @@ type ConsumeSsoHandoffRow = {
 export const AuthBootstrap: React.FC = () => {
   const [searchParams] = useSearchParams();
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [statusMessage, setStatusMessage] = useState('Bootstrapping session...');
+  const [statusMessage, setStatusMessage] = useState('Signing you in…');
 
   const ssoToken = searchParams.get('ssoToken');
   const fallbackReturnTo = useMemo(
@@ -57,15 +57,16 @@ export const AuthBootstrap: React.FC = () => {
     let isMounted = true;
 
     const run = async () => {
+            setErrorMessage(null);
       if (!ssoToken) {
-        setErrorMessage('Missing SSO token.');
+        setErrorMessage('This sign-in link is incomplete. Open a new link from the app you started in, or sign in here.');
         return;
       }
 
       const { accessToken, refreshToken } = parseHashTokens();
 
       if (!accessToken || !refreshToken) {
-        setErrorMessage('Missing session tokens from source app. Please sign in again.');
+        setErrorMessage('This link is missing sign-in information. Request a new link or sign in here.');
         return;
       }
 
@@ -78,12 +79,12 @@ export const AuthBootstrap: React.FC = () => {
 
       if (setSessionError) {
         if (!isMounted) return;
-        setErrorMessage('Unable to establish LC session from SSO handoff.');
+        setErrorMessage('We couldn’t verify your session. Please sign in again.');
         return;
       }
 
       if (!isMounted) return;
-      setStatusMessage('Validating handoff...');
+      setStatusMessage('Checking your sign-in link…');
 
       const { data, error: consumeError } = await supabase.rpc('consume_sso_handoff', {
         p_token: ssoToken,
@@ -92,7 +93,7 @@ export const AuthBootstrap: React.FC = () => {
 
       if (consumeError) {
         if (!isMounted) return;
-        setErrorMessage('Handoff token could not be consumed. It may be expired or already used.');
+        setErrorMessage('This link may have expired or already been used. Request a new link or sign in here.');
         return;
       }
 
@@ -103,7 +104,9 @@ export const AuthBootstrap: React.FC = () => {
       window.location.assign(target);
     };
 
-    void run();
+    void run().catch(() => {
+            if (isMounted) setErrorMessage('We couldn’t connect. Check your connection and sign in again.');
+        });
 
     return () => {
       isMounted = false;
@@ -113,17 +116,13 @@ export const AuthBootstrap: React.FC = () => {
   return (
     <div className="min-h-screen bg-neutral-950 flex items-center justify-center px-6">
       <section className="w-full max-w-md rounded-xl border border-neutral-800 bg-neutral-900 p-6 text-white">
-        <h1 className="text-2xl font-semibold">Single Sign-On</h1>
-        <p className="mt-2 text-sm text-neutral-400">{statusMessage}</p>
-
-        {errorMessage ? (
-          <div className="mt-4 rounded-md border border-red-900/50 bg-red-950/20 p-3 text-sm text-red-300">
-            {errorMessage}
-            <a href="/login" className="ml-2 font-medium underline">
-              Sign in manually
-            </a>
-          </div>
-        ) : null}
+                <h1 className="text-2xl font-semibold text-content-primary">{errorMessage ? 'Sign-in link unavailable' : 'ReadyAll Training'}</h1>
+                {errorMessage ? (
+                    <div role="alert" className="mt-4 text-sm text-content-secondary">
+                        <p>{errorMessage}</p>
+                        <a href="/login" className="action-primary mt-4 inline-flex min-h-11 items-center rounded-lg px-4 font-medium">Sign in</a>
+                    </div>
+                ) : <p role="status" className="mt-2 text-sm text-content-secondary">{statusMessage}</p>}
       </section>
     </div>
   );

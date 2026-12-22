@@ -108,7 +108,7 @@ const workout_10k: any = {
     watts: 200,
     average_stroke_rate: 20,
     calories_burned: 900,
-    canonical_name: '1x10000m',
+    canonical_name: '10000m',
     source: 'concept2',
     raw_data: {
         id: 2, user_id: 1, date: daysAgo(3), type: 'rower', distance: 10000, time: 24000, time_formatted: "40:00.0",
@@ -170,7 +170,7 @@ const workout_pyramid: any = {
             intervals: [
                 { type: 'distance', distance: 250, time: 450, stroke_rate: 36, rest_time: 900 },
                 { type: 'distance', distance: 500, time: 900, stroke_rate: 34, rest_time: 900 },
-                { type: 'distance', distance: 750, time: 1350, stroke_rate: 32, rest_time: 900 },
+                { type: 'distance', distance: 1000, time: 1800, stroke_rate: 32, rest_time: 900 },
                 { type: 'distance', distance: 500, time: 900, stroke_rate: 34, rest_time: 900 },
                 { type: 'distance', distance: 250, time: 450, stroke_rate: 36, rest_time: 900 },
             ]
@@ -192,7 +192,7 @@ const workout_30min: any = {
     watts: 202,
     average_stroke_rate: 22,
     calories_burned: 750,
-    canonical_name: '1x30:00',
+    canonical_name: '30:00',
     source: 'concept2',
     raw_data: {
         id: 5, user_id: 1, date: daysAgo(12), type: 'rower', distance: 7500, time: 18000, time_formatted: "30:00.0",
@@ -237,5 +237,12 @@ export const DEMO_WORKOUTS = [
     { ...workout_10k, id: 'demo_7', completed_at: daysAgo(15), external_id: 'c2_demo_7' },
     { ...workout_8x500, id: 'demo_8', completed_at: daysAgo(20), external_id: 'c2_demo_8', watts: 340, distance_meters: 4000 },
     { ...workout_30min, id: 'demo_9', completed_at: daysAgo(25), external_id: 'c2_demo_9', distance_meters: 7400, watts: 195 },
-    { ...workout_4x2k, id: 'demo_10', completed_at: daysAgo(28), external_id: 'c2_demo_10', watts: 290, duration_seconds: 1720 }
+    {
+        ...workout_4x2k, id: 'demo_10', completed_at: daysAgo(28), external_id: 'c2_demo_10',
+        watts: 290, duration_seconds: 1720, duration_minutes: 1720 / 60,
+        raw_data: {
+            ...workout_4x2k.raw_data,
+            workout: { intervals: workout_4x2k.raw_data.workout.intervals.map((interval: object) => ({ ...interval, time: 4300 })) },
+        },
+    },
 ];

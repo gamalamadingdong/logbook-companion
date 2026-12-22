@@ -19,6 +19,7 @@ export function mobileNavigationTabForPath(pathname: string): MobileNavigationTa
     pathname.startsWith('/pm5')
     || pathname.startsWith('/library')
     || pathname.startsWith('/training-block')
+    || pathname === '/goals'
   ) return 'train';
   return 'more';
 }

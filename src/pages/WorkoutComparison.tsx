@@ -1,8 +1,11 @@
+import { LoadRecovery, loadFailure } from '../components/LoadRecovery';
 import React, { useEffect, useState, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, X, SplitSquareHorizontal, Calendar, Zap, Gauge, Trophy, Search, Heart, Activity, GitCompare } from 'lucide-react';
 import { EmptyState } from '../components/ui';
 import { workoutService } from '../services/workoutService';
+import { useAuth } from '../hooks/useAuth';
+import { demoComparison, findDemoWorkout, searchDemoWorkouts } from '../data/demoWorkouts';
 import { formatPace, formatTime } from '../utils/prDetection';
 import { parseLocalDate } from '../utils/dateUtils';
 import { DualWorkoutChart } from '../components/analytics/DualWorkoutChart';
@@ -158,11 +161,11 @@ export const WorkoutSummaryCard = ({ workout, title, onClear }: WorkoutSummaryCa
         const dist = workout.distance_meters || workout.distance || 0;
         const time = workout.duration_seconds || (typeof workout.time === 'number' ? workout.time / 10 : 0);
         const paceSeconds = dist > 0 ? (time / dist) * 500 : 0;
-        const pace = workout.formatted_pace || formatPace(paceSeconds);
+        const pace = workout.formatted_pace || (paceSeconds > 0 ? formatPace(paceSeconds) : '—');
         const watts = workout.watts || (time > 0 && dist > 0 ? Math.round(2.8 / Math.pow((time / dist) * 500 / 500, 3)) : 0);
         const date = workout.date || workout.completed_at ? parseLocalDate(workout.date || workout.completed_at || '').toLocaleDateString() : 'Unknown';
 
-        return { dist, pace, watts, date };
+        return { dist, time, pace, watts, date };
     }, [workout]);
 
     if (!workout || !stats) return null;
@@ -173,9 +176,11 @@ export const WorkoutSummaryCard = ({ workout, title, onClear }: WorkoutSummaryCa
                 <div>
                     <div className="text-xs font-bold text-neutral-500 uppercase tracking-widest mb-1">{title}</div>
                     <div className="text-2xl font-bold text-white">{workout.workout_name || `${(stats.dist / 1000).toFixed(1)}k Row`}</div>
-                    <div className="flex items-center gap-2 text-neutral-400 text-sm mt-1">
+                    <div className="flex flex-wrap items-center gap-2 text-neutral-400 text-sm mt-1">
                         <Calendar size={12} />
                         {stats.date}
+                        {stats.dist > 0 && <span>· {stats.dist} m</span>}
+                        {stats.time > 0 && <span>· {formatTime(stats.time)}</span>}
                     </div>
                 </div>
                 {onClear && (
@@ -200,6 +205,9 @@ export const WorkoutSummaryCard = ({ workout, title, onClear }: WorkoutSummaryCa
 
 export const WorkoutComparison: React.FC = () => {
     const { aId, bId } = useParams();
+    const { isGuest } = useAuth();
+    const [failure, setFailure] = useState<ReturnType<typeof loadFailure>>();
+    const [retry, setRetry] = useState(0);
     const navigate = useNavigate();
     const [loading, setLoading] = useState(true);
 
@@ -218,6 +226,8 @@ export const WorkoutComparison: React.FC = () => {
     const [searchTerm, setSearchTerm] = useState('');
     const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
     const [isSearching, setIsSearching] = useState(false);
+    const [searchFailure, setSearchFailure] = useState<ReturnType<typeof loadFailure>>();
+    const [searchRetry, setSearchRetry] = useState(0);
 
     // Chart State
     const [chartMetric, setChartMetric] = useState<'watts' | 'pace' | 'rate' | 'hr'>('watts');
@@ -261,60 +271,60 @@ export const WorkoutComparison: React.FC = () => {
     }, [workoutA, workoutB]);
 
     useEffect(() => {
-        const delaySearch = setTimeout(async () => {
-            if (searchTerm.length > 2) {
-                setIsSearching(true);
-                try {
-                    const results = await workoutService.searchWorkouts(searchTerm);
-                    setSearchResults(results);
-                } catch (err) {
-                    console.error("Search failed", err);
-                } finally {
-                    setIsSearching(false);
-                }
-            } else {
-                setSearchResults([]);
+        let cancelled = false;
+        setSearchFailure(undefined);
+        setSearchResults([]);
+        setIsSearching(searchTerm.length > 2);
+        if (searchTerm.length <= 2) return;
+        const timer = setTimeout(async () => {
+            try {
+                const results = isGuest ? searchDemoWorkouts(searchTerm, aId) : await workoutService.searchWorkouts(searchTerm);
+                if (!cancelled) setSearchResults(results);
+            } catch (err) {
+                if (!cancelled) setSearchFailure(loadFailure(err));
+            } finally {
+                if (!cancelled) setIsSearching(false);
             }
-        }, 500);
-
-        return () => clearTimeout(delaySearch);
-    }, [searchTerm]);
+        }, 300);
+        return () => { cancelled = true; clearTimeout(timer); };
+    }, [searchTerm, isGuest, aId, searchRetry]);
 
     useEffect(() => {
+        if (!aId) return;
+        let cancelled = false;
         const load = async () => {
-            if (!aId) return;
             setLoading(true);
+            setFailure(undefined);
+            setWorkoutA(null);
+            setWorkoutB(null);
+            setStatsA([]);
+            setStatsB([]);
+            setSimilar(null);
             try {
-                // 1. Load Workout A (Target) and its strokes
-                const [data, strokesA] = await Promise.all([
-                    workoutService.getSimilarWorkouts(aId),
-                    workoutService.getStrokes(aId)
-                ]);
-
+                const [data, strokesA] = isGuest
+                    ? [demoComparison(aId), []] as const
+                    : await Promise.all([workoutService.getSimilarWorkouts(aId), workoutService.getStrokes(aId)]);
+                if (cancelled || !data) return;
                 setWorkoutA(data.target);
-                setStatsA(strokesA);
+                setStatsA([...strokesA]);
                 setSimilar(data);
-
-                // 2. Load Workout B if present
                 if (bId) {
-                    const [b, strokesB] = await Promise.all([
-                        workoutService.getWorkoutDetail(bId),
-                        workoutService.getStrokes(bId)
-                    ]);
+                    const [b, strokesB] = isGuest
+                        ? [findDemoWorkout(bId), []] as const
+                        : await Promise.all([workoutService.getWorkoutDetail(bId), workoutService.getStrokes(bId)]);
+                    if (cancelled) return;
                     setWorkoutB(b);
-                    setStatsB(strokesB);
-                } else {
-                    setWorkoutB(null);
-                    setStatsB([]);
+                    setStatsB([...strokesB]);
                 }
             } catch (err) {
-                console.error("Failed to load comparison data", err);
+                if (!cancelled) setFailure(loadFailure(err));
             } finally {
-                setLoading(false);
+                if (!cancelled) setLoading(false);
             }
         };
-        load();
-    }, [aId, bId]);
+        void load();
+        return () => { cancelled = true; };
+    }, [aId, bId, isGuest, retry]);
 
     const handleSelectB = (id: string | number | undefined) => {
         if (!id) return;
@@ -323,7 +333,10 @@ export const WorkoutComparison: React.FC = () => {
 
     if (loading) return <div className="p-8 text-neutral-500">Loading comparison...</div>;
 
-    if (!workoutA) return <div className="p-8 text-neutral-500">Workout not found.</div>;
+    if (!workoutA || (bId && !workoutB)) return (
+        <LoadRecovery item={workoutA ? 'Comparison workout' : 'Workout'} comparisonId={workoutA ? aId : undefined}
+            failure={failure} retry={() => setRetry(count => count + 1)} />
+    );
 
     return (
         <div className="max-w-7xl mx-auto p-4 md:p-8 space-y-8">
@@ -362,8 +375,8 @@ export const WorkoutComparison: React.FC = () => {
                         <div className="rounded-2xl border border-dashed border-neutral-800 bg-neutral-900/30 p-4 sm:p-8 h-full flex flex-col items-center justify-start gap-6">
                             <EmptyState
                                 icon={<GitCompare className="w-8 h-8" />}
-                                title="Select workouts to compare"
-                                description="Choose two workouts to see a side-by-side comparison."
+                                title="Choose another workout"
+                                description="Search by name or choose a previous attempt."
                             />
 
                             {/* Search Bar */}
@@ -371,7 +384,8 @@ export const WorkoutComparison: React.FC = () => {
                                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-500" size={18} />
                                 <input
                                     type="text"
-                                    placeholder="Search workouts..."
+                                    aria-label="Search workouts for comparison"
+                                    placeholder="Search workouts…"
                                     className="w-full bg-neutral-900 border border-neutral-800 rounded-xl py-3 pl-10 pr-4 text-white placeholder:text-neutral-600 focus:outline-none focus:ring-1 focus:ring-blue-500 transition-all"
                                     value={searchTerm}
                                     onChange={(e) => setSearchTerm(e.target.value)}
@@ -386,15 +400,17 @@ export const WorkoutComparison: React.FC = () => {
                             {/* Search Results */}
                             {searchTerm.length > 2 && (
                                 <div className="w-full flex-1 overflow-y-auto min-h-[200px] -mt-2">
-                                    {searchResults.length === 0 && !isSearching ? (
-                                        <div className="text-center text-neutral-500 py-8">No workouts found</div>
+                                        {searchFailure ? (
+                                            <LoadRecovery item="Workout search" failure={searchFailure} retry={() => setSearchRetry(count => count + 1)} />
+                                        ) : searchResults.length === 0 && !isSearching ? (
+                                            <div className="py-8 text-center text-content-secondary">No workouts found. Try a different name.</div>
                                     ) : (
                                         <div className="space-y-2">
                                             {searchResults.map((res) => (
                                                 <button
                                                     key={res.id || res.db_id}
                                                     onClick={() => handleSelectB(res.id || res.db_id)}
-                                                    className="w-full flex items-center justify-between p-3 bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 rounded-lg transition-colors text-left"
+                                                    className="w-full flex flex-wrap items-center justify-between gap-2 p-3 bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 rounded-lg transition-colors text-left"
                                                 >
                                                     <div className="flex flex-col">
                                                         <span className="text-white font-medium text-sm">{res.name}</span>
@@ -491,6 +507,9 @@ export const WorkoutComparison: React.FC = () => {
             {
                 workoutB && (
                     <>
+                        {statsA.length === 0 && statsB.length === 0 ? (
+                            <p className="text-sm text-content-secondary">No stroke samples available for these workouts.</p>
+                        ) : (
                     <div className="flex h-[360px] flex-col rounded-2xl border border-neutral-800 bg-neutral-900/50 p-4 sm:h-[500px] sm:p-6">
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
                             <h3 className="text-lg font-bold text-white flex items-center gap-2">
@@ -527,6 +546,7 @@ export const WorkoutComparison: React.FC = () => {
                             />
                         </div>
                     </div>
+                        )}
 
                     <div className="rounded-2xl border border-neutral-800 bg-neutral-900/50 p-4 sm:p-6">
                         <div className="flex items-center justify-between gap-4 mb-4">

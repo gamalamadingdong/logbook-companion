@@ -270,7 +270,9 @@ export const Login: React.FC = () => {
             <section className="flex min-h-[100dvh] items-start justify-center overflow-y-auto px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-[calc(1rem+env(safe-area-inset-top))] md:min-h-screen md:items-center md:p-8">
                 <div className="w-full max-w-sm space-y-3">
                     <div className="flex items-center justify-center gap-2 py-1 md:hidden">
-                        <TrainingBrand className="block w-52 max-w-full" />
+                        <h1><span className="sr-only">ReadyAll Training · {mode === 'login' ? 'Sign in' : mode === 'signup' ? 'Create an account' : 'Reset password'}</span>
+                            <TrainingBrand decorative className="block w-52 max-w-full" />
+                        </h1>
                     </div>
 
                     <Card padding="sm" className="training-auth w-full">

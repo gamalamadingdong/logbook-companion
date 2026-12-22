@@ -1,3 +1,4 @@
+import { LoadRecovery, loadFailure } from '../components/LoadRecovery';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Bike, Check, Footprints, MountainSnow, Plus, Waves } from 'lucide-react';
@@ -184,13 +185,21 @@ export function CompletedWorkoutEntry() {
   const [templateSearchError, setTemplateSearchError] = useState('');
   const [templateSearching, setTemplateSearching] = useState(false);
 
-  useEffect(() => {
-    if (!id || !user) return;
-    let cancelled = false;
+    const [failure, setFailure] = useState<ReturnType<typeof loadFailure>>();
+    const [retry, setRetry] = useState(0);
+
+    useEffect(() => {
+        if (!id || !user?.id) return;
+        setLoading(true);
+        setFailure(undefined);
+        setOriginal(null);
+        setEditLock('none');
+        setErrors({});
+        let cancelled = false;
     getCompletedWorkout(id, user.id).then(async (saved) => {
       if (cancelled) return;
       if (!saved) {
-        setErrors({ page: 'This manual workout was not found.' });
+                setFailure('missing');
         return;
       }
       if (!legacyConcept2Enabled && saved.result.activity === 'indoor_row' && saved.result.equipment?.brand === 'concept2') {
@@ -210,11 +219,11 @@ export function CompletedWorkoutEntry() {
       setRwnInput(saved.result.plannedRwn ?? '');
       setShowPlan(Boolean(saved.result.plannedRwn || saved.result.plannedTemplate));
       setShowSegments(saved.result.segments.length > 0);
-    }).catch(() => {
-      if (!cancelled) setErrors({ page: 'Could not load this workout. Try again.' });
+        }).catch(error => {
+            if (!cancelled) setFailure(loadFailure(error));
     }).finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [id, user]);
+    }, [id, user?.id, retry]);
 
   useEffect(() => {
     if (templateSearch.trim().length < 2) { setTemplateResults([]); setTemplateSearchError(''); setTemplateSearching(false); return; }
@@ -357,8 +366,8 @@ export function CompletedWorkoutEntry() {
           <Card><p className="text-content-secondary">Sign in to save workouts to your training record.</p><Link to="/login" className="mt-3 inline-block text-accent-primary underline">Sign in</Link></Card>
         ) : loading ? (
           <Card><p className="text-content-secondary" role="status">Loading workout…</p></Card>
-        ) : errors.page && id && !original ? (
-          <Card><p className="text-accent-danger" role="alert">{errors.page}</p></Card>
+                ) : failure && id && !original ? (
+                    <LoadRecovery item="Manual workout" failure={failure} retry={() => setRetry(count => count + 1)} />
         ) : id && editLock !== 'none' ? (
           <Card>
             <CardHeader title="This result is read-only" />

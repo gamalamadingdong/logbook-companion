@@ -9,6 +9,7 @@ describe('mobile bottom navigation', () => {
     ['/pm5', 'train'],
     ['/library/template-1', 'train'],
     ['/training-block', 'train'],
+    ['/goals', 'train'],
     ['/workout/workout-1', 'more'],
     ['/completed-workout/new', 'more'],
     ['/history/8x500m', 'more'],

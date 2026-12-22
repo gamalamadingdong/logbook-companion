@@ -1,7 +1,7 @@
 import type { ComponentType } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  Blocks,
+  Blocks, Target,
   BookOpen,
   Bug,
   ChartNoAxesColumn,
@@ -44,6 +44,7 @@ export function buildDrawerGroups(isCoach: boolean, isAdmin: boolean, hasTeam = 
       items: [
         { path: '/library', label: 'Training library', icon: Library },
         { path: '/training-block', label: 'Training block', icon: Blocks },
+        ...(signedIn ? [{ path: '/goals', label: 'Training goals', icon: Target }] : []),
         { path: '/completed-workout/new', label: 'Log a workout', icon: Plus },
       ],
     },
