@@ -2,6 +2,7 @@ import { Capacitor } from '@capacitor/core';
 import { connectConcept2 } from '../services/concept2Auth';
 import React, { useState, useEffect, useCallback } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import { useCoachingContext } from '../hooks/useCoachingContext';
 import { useAuth } from '../hooks/useAuth';
 import { Blocks, Bluetooth, Bug, LogOut, Home, TrendingUp, Database, Link as LinkIcon, Settings, MessageSquare, BookOpen, Users, Library, Search, RefreshCw } from 'lucide-react';
 import { useConcept2SyncStatus } from '../hooks/useConcept2SyncStatus';
@@ -24,11 +25,27 @@ interface LayoutProps {
 /** Titles shown in the mobile header where the sidebar label reads differently. */
 const mobileTitleOverrides: Record<string, string> = {
     '/pm5': 'Train',
+    '/completed-workout/new': 'Log a workout',
+    '/completed-workout': 'Workout',
+    '/workout': 'Workout',
+    '/history': 'History',
+    '/compare': 'Compare',
+    '/team/scores': 'My scores',
+    '/team/settings': 'Team settings',
+    '/team/notes': 'My notes',
+    '/team/search': 'Team search',
+    '/team-management/request-access': 'Coaching access',
+    '/team-management/assignments': 'Team workouts',
+    '/team-management/roster': 'Roster',
+    '/team-management/schedule': 'Schedule',
 };
 
 export const Layout: React.FC<LayoutProps> = ({ children }) => {
     const { logout, profile, user, isAdmin, isCoach } = useAuth();
     const location = useLocation();
+    const { hasTeam, isLoadingTeam } = useCoachingContext();
+    const loginUrl = '/login?returnTo=' + encodeURIComponent(location.pathname + location.search + location.hash);
+    const appleKeyboard = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
     const { status: syncStatus, inProgress: syncingConcept2, error: syncError } = useConcept2SyncStatus();
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
     const [accountSheetOpen, setAccountSheetOpen] = useState(false);
@@ -54,6 +71,7 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
     const handleKeyDown = useCallback((e: KeyboardEvent) => {
         if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
             e.preventDefault();
+            if (document.querySelector('[data-editor-dialog]')) return;
             setMobileMenuOpen(false);
             setAccountSheetOpen(false);
             setCommandPaletteOpen(prev => !prev);
@@ -89,18 +107,23 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
     }, [isAdmin]);
 
     const links = [
-        { path: '/', label: 'Log Dashboard', icon: Home },
+        { path: '/', label: 'Home', icon: Home },
         ...(Capacitor.isNativePlatform() ? [{ path: '/pm5', label: 'Connect PM5', icon: Bluetooth }] : []),
-        { path: '/analytics', label: 'Analysis', icon: TrendingUp },
-        { path: '/sync', label: 'Sync Data', icon: Database },
-        { path: '/library', label: 'Training Library', icon: Library },
+        { path: '/analytics', label: 'Analytics', icon: TrendingUp },
+        { path: '/sync', label: 'Concept2 sync', icon: Database },
+        { path: '/library', label: 'Training library', icon: Library },
         { path: '/preferences', label: 'Settings', icon: Settings },
-        { path: '/team-management', label: 'Team Management', icon: Users },
-        { path: '/training-block', label: 'Training Block', icon: Blocks },
+        ...(user && !isLoadingTeam && (hasTeam || !isCoach) ? [
+            hasTeam ? { path: '/team', label: 'My team', icon: Users }
+                : { path: '/join', label: 'Join a team', icon: Users },
+        ] : []),
+        ...(user ? [isCoach ? { path: '/team-management', label: 'Team management', icon: Users }
+            : { path: '/team-management/request-access', label: 'Request coaching access', icon: Users }] : []),
+        { path: '/training-block', label: 'Training block', icon: Blocks },
         { path: '/docs', label: 'Documentation', icon: BookOpen },
         ...(appDiagnosticsEnabled ? [{ path: '/diagnostics', label: 'Diagnostics', icon: Bug }] : []),
         ...(isAdmin ? [
-            { path: '/feedback', label: 'Feedback', icon: MessageSquare }
+            { path: '/feedback', label: 'Feedback queue', icon: MessageSquare }
         ] : [])
     ];
 
@@ -108,25 +131,25 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
         if (path === '/') {
             return location.pathname === '/';
         }
-        return location.pathname.startsWith(path);
+        return location.pathname === path || location.pathname.startsWith(path + '/');
     };
 
     const mobileScreenTitle = (() => {
         if (location.pathname === '/') return 'ReadyAll Training';
         const override = Object.keys(mobileTitleOverrides)
-            .find(path => location.pathname.startsWith(path));
+            .find(isLinkActive);
         if (override) return mobileTitleOverrides[override];
-        const match = links.find(link => link.path !== '/' && location.pathname.startsWith(link.path));
+        const match = links.find(link => link.path !== '/' && isLinkActive(link.path));
         return match?.label ?? 'ReadyAll Training';
     })();
 
     return (
-        <div className="min-h-screen bg-neutral-950 text-white font-sans flex flex-col md:flex-row">
-            <a href="#main-content" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:p-4 focus:bg-surface-card focus:text-content-primary focus:rounded-md focus:m-2">
+        <div className="min-h-screen min-h-dvh has-[[data-monitor-pill]]:[--monitor-offset:3.25rem] bg-neutral-950 text-white font-sans flex flex-col md:flex-row">
+            <a href="#main-content" className="sr-only focus:not-sr-only focus:absolute focus:z-30 focus:p-4 focus:bg-surface-card focus:text-content-primary focus:rounded-md focus:m-2">
                 Skip to content
             </a>
             {/* Desktop Sidebar */}
-            <aside className="hidden md:flex w-64 bg-neutral-900 border-r border-neutral-800 flex-col h-screen fixed left-0 top-0 z-50">
+            <aside className="hidden md:flex w-64 bg-neutral-900 border-r border-neutral-800 flex-col h-screen fixed left-0 top-0 z-30">
                 <div className="border-b border-neutral-800 px-6 py-4">
                     <Link to="/" className="inline-flex rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent-primary">
                         <TrainingBrand variant="stacked" className="block w-36" />
@@ -154,7 +177,7 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
                     ) : (
                         <div className="p-3 bg-neutral-800/50 rounded-lg border border-neutral-700/50">
                             <p className="text-sm text-neutral-400 mb-2">Welcome, Guest!</p>
-                            <Link to="/login" className="block w-full py-1.5 px-3 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold text-center rounded transition-colors">
+                            <Link to={loginUrl} className="block w-full py-1.5 px-3 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold text-center rounded transition-colors">
                                 Log In / Sign Up
                             </Link>
                         </div>
@@ -169,7 +192,7 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
                     >
                         <Search size={16} />
                         <span className="flex-1 text-sm">Search…</span>
-                        <kbd className="hidden lg:inline text-[10px] font-mono bg-neutral-800 text-neutral-500 px-1.5 py-0.5 rounded">⌘K</kbd>
+                        <kbd className="hidden lg:inline text-[10px] font-mono bg-neutral-800 text-neutral-500 px-1.5 py-0.5 rounded">{appleKeyboard ? '⌘K' : 'Ctrl+K'}</kbd>
                     </button>
                     {links.map(link => {
                         const Icon = link.icon;
@@ -178,6 +201,7 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
                             <Link
                                 key={link.path}
                                 to={link.path}
+                                aria-current={isActive ? 'page' : undefined}
                                 className={`flex items-center gap-3 px-4 py-3 rounded-lg transition-all ${isActive
                                     ? 'bg-neutral-800 text-white font-medium shadow-sm'
                                     : 'text-neutral-400 hover:text-white hover:bg-neutral-800/50'
@@ -193,6 +217,8 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
                             </Link>
                         );
                     })}
+                    <Button variant="ghost" className="w-full min-h-11 !justify-start" icon={<MessageSquare size={20} />}
+                        onClick={() => setFeedbackOpen(true)}>Send feedback</Button>
                 </nav>
 
                 <div className="p-4 border-t border-neutral-800 space-y-2">
@@ -220,7 +246,7 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
                         </button>
                     ) : (
                         <Link
-                            to="/login"
+                            to={loginUrl}
                             className="flex items-center gap-3 px-4 py-3 w-full text-left text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10 rounded-lg transition-all"
                         >
                             <LogOut size={20} className="rotate-180" /> {/* Flip icon for Login */}
@@ -238,7 +264,7 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
             </aside>
 
             {/* Mobile Header */}
-            <div className="md:hidden flex items-center justify-between gap-2 p-4 bg-neutral-900 border-b border-neutral-800 sticky top-0 z-50">
+            <div className="md:hidden flex items-center justify-between gap-2 p-4 bg-neutral-900 border-b border-neutral-800 sticky top-0 z-30">
                 <div className="flex items-center gap-2 min-w-0 flex-1">
                     {location.pathname === '/' ? (
                         <TrainingBrand className="block w-44 max-w-full" />
@@ -260,7 +286,7 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
                         aria-haspopup="dialog"
                         aria-expanded={accountSheetOpen}
                         aria-label="Account menu"
-                        className="w-9 h-9 rounded-full bg-emerald-900/30 text-emerald-500 flex items-center justify-center font-bold text-sm border border-emerald-500/20 focus:outline-none focus:ring-2 focus:ring-focus"
+                        className="w-11 h-11 rounded-full bg-emerald-900/30 text-emerald-500 flex items-center justify-center font-bold text-sm border border-emerald-500/20 focus:outline-none focus:ring-2 focus:ring-focus"
                     >
                         {(profile?.display_name || user?.email || 'U').charAt(0).toUpperCase()}
                     </button>
@@ -272,6 +298,9 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
                 onClose={() => setMobileMenuOpen(false)}
                 isCoach={isCoach}
                 isAdmin={isAdmin}
+                signedIn={!!user}
+                hasTeam={hasTeam === true}
+                onFeedback={() => setFeedbackOpen(true)}
             />
 
             <AccountSheet
@@ -279,11 +308,12 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
                 onClose={() => setAccountSheetOpen(false)}
                 displayName={profile?.display_name || user?.email?.split('@')[0] || 'Account'}
                 email={user?.email ?? undefined}
+                loginUrl={user ? undefined : loginUrl}
                 onSignOut={logout}
             />
 
             {/* Main Content Area */}
-            <main id="main-content" className="min-h-screen flex-1 pb-[calc(5rem+env(safe-area-inset-bottom))] md:ml-64 md:pb-0">
+            <main id="main-content" tabIndex={-1} className="min-w-0 flex-1 pb-[calc(5rem+env(safe-area-inset-bottom)+var(--monitor-offset,0px))] md:ml-64 md:pb-0">
                 <div role="status">
                     {syncStatus && (
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-neutral-800 bg-neutral-900 px-4 py-2 text-sm text-neutral-200 md:px-6">
@@ -310,20 +340,6 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
                 menuOpen={mobileMenuOpen}
                 onMore={() => setMobileMenuOpen(current => !current)}
             />
-            {/* Floating Feedback Button */}
-            <button
-                type="button"
-                onClick={() => setFeedbackOpen(true)}
-                className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 md:bottom-6 md:right-6 z-40 bg-emerald-600 hover:bg-emerald-500 text-white p-3 md:p-4 rounded-full shadow-2xl transition-all hover:scale-110 flex items-center gap-2 group"
-                aria-label="Send Feedback"
-                title="Send Feedback"
-            >
-                <MessageSquare size={20} className="md:w-6 md:h-6" />
-                <span className="hidden md:inline max-w-0 overflow-hidden group-hover:max-w-xs transition-all duration-300 whitespace-nowrap">
-                    Feedback
-                </span>
-            </button>
-
             {/* Feedback Modal */}
             <FeedbackModal isOpen={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
 

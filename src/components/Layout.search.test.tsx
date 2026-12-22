@@ -4,6 +4,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+vi.mock('../hooks/useCoachingContext', () => ({ useCoachingContext: () => ({ hasTeam: true, isLoadingTeam: false }) }));
 vi.mock('../hooks/useAuth', () => ({ useAuth: () => ({ user: { id: 'owner', email: 'owner@example.com' }, profile: { display_name: 'Athlete' }, logout: vi.fn(), isAdmin: false, isCoach: false }) }));
 vi.mock('../services/concept2Auth', () => ({ connectConcept2: vi.fn() }));
 vi.mock('./NotificationBell', () => ({ NotificationBell: () => null }));

@@ -59,6 +59,7 @@ import {
   isWithinInterval,
 } from 'date-fns';
 import { ChevronLeft, ChevronRight, Plus, X, Edit2, Trash2, Loader2, ChevronDown, ChevronUp, MessageSquare, Calendar, CalendarDays, ClipboardList, MapPin, Flag, Link2 } from 'lucide-react';
+import { EditorDialog } from '../../components/ui/EditorDialog';
 import { Badge, Button, Card, EmptyState } from '../../components/ui';
 import { WeeklyFocusBanner } from '../../components/coaching/WeeklyFocusBanner';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -1295,29 +1296,15 @@ function SessionForm({
   const [selectedTeamId, setSelectedTeamId] = useState(session?.team_id ?? teamId ?? '');
 
   return (
-    <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-      <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-6 w-full max-w-md">
-        <div className="flex items-center justify-between mb-6">
-          <h2 className="text-xl font-bold text-white">{title}</h2>
-          <button onClick={onCancel} className="p-2 hover:bg-neutral-800 rounded-lg transition-colors" aria-label="Close" title="Close">
-            <X className="w-5 h-5 text-neutral-400" />
-          </button>
-        </div>
-
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!session && !selectedTeamId) return;
-            onSave({
-              type,
-              focus: focus || undefined,
-              general_notes: generalNotes || undefined,
-              group_assignment_id: assignmentId || null,
-              team_id: !session && selectedTeamId ? selectedTeamId : undefined,
-            });
-          }}
-          className="space-y-4"
-        >
+    <EditorDialog title={title} onCancel={onCancel} disabled={!session && !selectedTeamId}
+      submitLabel={session ? 'Save Changes' : 'Add Session'}
+      onSave={() => onSave({
+        type,
+        focus: focus || undefined,
+        general_notes: generalNotes || undefined,
+        group_assignment_id: assignmentId || null,
+        team_id: !session && selectedTeamId ? selectedTeamId : undefined,
+      })}>
           {session ? (
             <div>
               <label className="block text-sm font-medium text-neutral-300 mb-2">Team</label>
@@ -1386,19 +1373,7 @@ function SessionForm({
               placeholder="Session plan, goals, etc." />
           </div>
 
-          <div className="flex gap-3 pt-2">
-            <button type="button" onClick={onCancel}
-              className="flex-1 px-4 py-3 border border-neutral-700 rounded-xl text-neutral-300 hover:bg-neutral-800 transition-colors font-medium">
-              Cancel
-            </button>
-            <button type="submit"
-              className="flex-1 px-4 py-3 bg-indigo-600 text-white rounded-xl hover:bg-indigo-500 transition-colors font-medium">
-              {session ? 'Save Changes' : 'Add Session'}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+    </EditorDialog>
   );
 }
 
@@ -2269,31 +2244,17 @@ function EventForm({
   };
 
   return (
-    <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-      <div className="bg-surface-card border border-border rounded-xl p-6 w-full max-w-md max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center justify-between mb-6">
-          <h2 className="text-xl font-bold text-content-primary">{title}</h2>
-          <button onClick={onCancel} className="p-2 hover:bg-surface-secondary rounded-lg transition-colors" aria-label="Close" title="Close">
-            <X className="w-5 h-5 text-content-muted" />
-          </button>
-        </div>
-
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!eventTitle.trim()) return;
-            onSave({
-              date,
-              title: eventTitle.trim(),
-              event_type: eventType,
-              end_date: endDate || undefined,
-              location: location || undefined,
-              team_ids: selectedTeamIds.length > 0 ? selectedTeamIds : undefined,
-              notes: notes || undefined,
-            });
-          }}
-          className="space-y-4"
-        >
+    <EditorDialog title={title} onCancel={onCancel} disabled={!eventTitle.trim()}
+      submitLabel={event ? 'Save Changes' : 'Add Event'}
+      onSave={() => onSave({
+        date,
+        title: eventTitle.trim(),
+        event_type: eventType,
+        end_date: endDate || undefined,
+        location: location || undefined,
+        team_ids: selectedTeamIds.length > 0 ? selectedTeamIds : undefined,
+        notes: notes || undefined,
+      })}>
           <div>
             <label htmlFor="event-title" className="block text-sm font-medium text-content-secondary mb-2">Title</label>
             <input id="event-title" type="text" value={eventTitle} onChange={(e) => setEventTitle(e.target.value)}
@@ -2382,18 +2343,6 @@ function EventForm({
               placeholder="Travel details, schedule, etc." />
           </div>
 
-          <div className="flex gap-3 pt-2">
-            <button type="button" onClick={onCancel}
-              className="flex-1 px-4 py-3 border border-border rounded-xl text-content-secondary hover:bg-surface-secondary transition-colors font-medium">
-              Cancel
-            </button>
-            <button type="submit" disabled={!eventTitle.trim()}
-              className="flex-1 px-4 py-3 bg-accent-coaching text-white rounded-xl hover:bg-accent-coaching-hover transition-colors font-medium disabled:opacity-50">
-              {event ? 'Save Changes' : 'Add Event'}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+    </EditorDialog>
   );
 }

@@ -53,12 +53,13 @@ function ContentSearch({onClose}: {onClose: () => void}) {
     const hasErrors = visibleGroups.some(group => groups[group]?.result?.error);
     const go = (href: string) => {onClose(); navigate(href);};
     const shortcuts = [
-        {label:'Log dashboard', href:'/'}, {label:'Training block', href:'/training-block'},
+        {label:'Home', href:'/'}, {label:'Training block', href:'/training-block'},
         {label:'Training library', href:'/library'}, {label:'Strength & mobility', href:'/library/strength-mobility'},
-        {label:'Analytics', href:'/analytics'}, {label:'Sync & Concept2 connection', href:'/sync'},
-        {label:'Preferences', href:'/preferences'}, {label:'Documentation', href:'/docs'},
+        {label:'Analytics', href:'/analytics'}, {label:'Concept2 sync', href:'/sync'},
+        {label:'Settings', href:'/preferences'}, {label:'Documentation', href:'/docs'},
         ...(isCoach ? [{label:'Team management',href:'/team-management'}] : []),
-        ...(team ? [{label:'My team',href:'/team'}] : []),
+        ...(team ? [{label:'My team',href:'/team'}] : user && !isCoach ? [{label:'Join a team',href:'/join'}] : []),
+        ...(user && !isCoach ? [{label:'Request coaching access',href:'/team-management/request-access'}] : []),
     ].filter(item => !hasQuery || normalizeSearchText(item.label).includes(normalizeSearchText(scope.query)));
     return (
         <Modal open onClose={onClose} title="Search your training" size="xl" placement="mobile-sheet" fitVisualViewport className="!p-0" bodyClassName="flex flex-col !overflow-hidden !p-0">

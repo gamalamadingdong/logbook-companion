@@ -2,6 +2,7 @@ import { connectConcept2 } from '../services/concept2Auth';
 import { legacyConcept2Enabled } from '../services/concept2Environment';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useLogState } from '../hooks/useLogState';
 import { useAuth } from '../hooks/useAuth';
 import { RecentWorkouts } from '../components/RecentWorkouts';
 import { GoalProgressWidget } from '../components/analytics/GoalProgressWidget';
@@ -58,6 +59,7 @@ const DashboardSkeleton: React.FC = () => (
 
 export const Dashboard: React.FC = () => {
     const { user, profile: userProfile, logout, isGuest } = useAuth();
+    const [page, setPage] = useLogState('page', 0);
     const { connected } = useConcept2SyncStatus();
     const {
         statsHistory,
@@ -70,7 +72,7 @@ export const Dashboard: React.FC = () => {
         hasErrors,
         retry,
         fetchRecentWorkouts
-    } = useDashboardData();
+    } = useDashboardData(page);
 
     // Onboarding wizard state
     const needsOnboarding = !isGuest && userProfile?.preferences?.onboarding_complete !== true;
@@ -82,7 +84,6 @@ export const Dashboard: React.FC = () => {
     const showConnectSplash = !loading && connected === false && totalMeters === 0 && recentWorkouts.length === 0 && !isGuest && !showOnboarding;
 
     // Pagination Wrapper
-    const [page, setPage] = useState(0);
     const LIMIT = 10; // Must match hook internal limit if exposed, or just rely on hook
 
     const handlePageChange = (newPage: number) => {
@@ -263,7 +264,7 @@ export const Dashboard: React.FC = () => {
     return (
         <div className="min-h-screen bg-neutral-900 p-4 text-white sm:p-8">
             <div className="max-w-6xl mx-auto">
-                <main className="space-y-5 mt-6 sm:space-y-8">
+                <section className="space-y-5 mt-6 sm:space-y-8">
                     {!isGuest && <div className="flex items-center justify-between gap-3">
                         <div className="min-w-0">
                             <h1 className="text-2xl font-semibold text-content-primary">Your training log</h1>
@@ -444,7 +445,7 @@ export const Dashboard: React.FC = () => {
                             onPageChange={handlePageChange}
                         />
                     )}
-                </main>
+                </section>
             </div>
 
             {showOnboarding && (

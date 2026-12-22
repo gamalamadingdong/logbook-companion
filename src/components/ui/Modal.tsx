@@ -67,7 +67,7 @@ export function Modal({
     if (!open || !fitVisualViewport || !viewport || !container || !panel) return;
     // Dynamic viewport units alone do not track the iOS software keyboard.
     const update = () => {
-      const phone = viewport.width < 640;
+      const phone = viewport.width < 768 || viewport.height < 500;
       container.style.height = phone ? `${viewport.height}px` : '';
       container.style.top = phone ? `${viewport.offsetTop}px` : '';
       container.style.bottom = phone ? 'auto' : '';
@@ -98,7 +98,10 @@ export function Modal({
   useEffect(() => {
     if (!open) return;
     const previousFocus = document.activeElement;
-    const frame = requestAnimationFrame(() => panelRef.current?.focus());
+    const frame = requestAnimationFrame(() => {
+      const panel = panelRef.current;
+      if (panel && !panel.contains(document.activeElement)) panel.focus({ preventScroll: true });
+    });
     return () => {
       cancelAnimationFrame(frame);
       if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus();
@@ -109,7 +112,10 @@ export function Modal({
   useEffect(() => {
     if (!open || !closeOnEscape) return;
     const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      const stack = document.querySelectorAll('[aria-modal="true"]');
+      if (stack[stack.length - 1] === panelRef.current) {
+        e.preventDefault();
         e.stopPropagation();
         onClose();
       }
@@ -122,14 +128,19 @@ export function Modal({
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
       if (e.key !== 'Tab' || !panelRef.current) return;
-      const focusable = panelRef.current.querySelectorAll<HTMLElement>(
-        'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
-      );
-      if (focusable.length === 0) return;
+      const focusable = Array.from(panelRef.current.querySelectorAll<HTMLElement>(
+        'a[href], button, textarea, input, select, [tabindex]',
+      )).filter(element => element.tabIndex >= 0 && !element.matches(':disabled, [type="hidden"]')
+        && !element.closest('[hidden], [inert]') && element.checkVisibility?.() !== false);
+      if (!focusable.length) {
+        e.preventDefault();
+        panelRef.current.focus();
+        return;
+      }
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
       if (e.shiftKey) {
-        if (document.activeElement === first) {
+        if (document.activeElement === first || document.activeElement === panelRef.current) {
           e.preventDefault();
           last.focus();
         }
@@ -152,10 +163,10 @@ export function Modal({
   if (!open) return null;
 
   const containerClass = placement === 'mobile-sheet'
-    ? 'fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-4 animate-in fade-in duration-150'
-    : 'fixed inset-0 z-50 flex items-center justify-center p-4 animate-in fade-in duration-150';
+    ? 'fixed inset-0 z-[60] flex items-end justify-center p-0 sm:items-center sm:p-4 animate-in fade-in duration-150'
+    : 'fixed inset-0 z-[60] flex items-center justify-center p-4 animate-in fade-in duration-150';
   const panelShapeClass = placement === 'mobile-sheet'
-    ? 'rounded-t-xl sm:rounded-xl max-h-[92dvh] sm:max-h-[90dvh]'
+    ? 'rounded-t-xl sm:rounded-xl max-h-[92dvh] sm:max-h-[90dvh] pb-[env(safe-area-inset-bottom)] sm:pb-0'
     : 'rounded-xl max-h-[90vh]';
 
   return createPortal(
@@ -179,7 +190,7 @@ export function Modal({
         tabIndex={-1}
         onKeyDown={handleKeyDown}
         className={`
-          relative z-10 w-full ${sizeClasses[size]}
+          relative z-10 w-full min-h-0 ${sizeClasses[size]}
           bg-surface-card border border-border shadow-xl
           animate-in fade-in zoom-in-95 duration-150
           flex flex-col ${panelShapeClass}
@@ -216,7 +227,7 @@ export function Modal({
 
         {/* Footer */}
         {footer && (
-          <div className="flex items-center justify-end gap-3 p-5 pt-0">
+          <div className="shrink-0 flex items-center justify-end gap-3 px-4 pb-3 pt-2 sm:p-5 sm:pt-0">
             {footer}
           </div>
         )}

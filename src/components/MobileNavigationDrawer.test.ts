@@ -13,11 +13,17 @@ describe('mobile navigation drawer groups', () => {
     expect(paths).toContain('/analytics');
     expect(paths).toContain('/sync');
   });
+  it('routes members to their team and separates requests from management', () => {
+    const paths = buildDrawerGroups(false, false, true).flatMap(group => group.items.map(item => item.path));
+    expect(paths).toContain('/team');
+    expect(paths).not.toContain('/team-management');
+    expect(paths).toContain('/team-management/request-access');
+    expect(pathsOf(false, false)).toContain('/join');
+  });
 
-  it('hides the team group from athletes', () => {
-    const titles = buildDrawerGroups(false, false).map(group => group.title);
-    expect(titles).not.toContain('Team');
-    expect(pathsOf(false, false).some(path => path.startsWith('/team-management'))).toBe(false);
+  it('only lists public destinations when signed out', () => {
+    expect(buildDrawerGroups(false, false, false, false).flatMap(g => g.items.map(i => i.path)))
+      .toEqual(['/library', '/docs']);
   });
 
   it('shows the team group to coaches', () => {

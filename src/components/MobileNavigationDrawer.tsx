@@ -13,7 +13,7 @@ import {
   Settings,
   Users,
 } from 'lucide-react';
-import { Sheet } from './ui';
+import { Button, Sheet } from './ui';
 import { appDiagnosticsEnabled } from '../services/appDiagnostics';
 
 interface DrawerItem {
@@ -32,14 +32,17 @@ interface MobileNavigationDrawerProps {
   onClose: () => void;
   isCoach: boolean;
   isAdmin: boolean;
+  hasTeam: boolean;
+  signedIn: boolean;
+  onFeedback: () => void;
 }
 
-export function buildDrawerGroups(isCoach: boolean, isAdmin: boolean): DrawerGroup[] {
+export function buildDrawerGroups(isCoach: boolean, isAdmin: boolean, hasTeam = false, signedIn = true): DrawerGroup[] {
   const groups: DrawerGroup[] = [
     {
       title: 'Train',
       items: [
-        { path: '/library', label: 'Library', icon: Library },
+        { path: '/library', label: 'Training library', icon: Library },
         { path: '/training-block', label: 'Training block', icon: Blocks },
         { path: '/completed-workout/new', label: 'Log a workout', icon: Plus },
       ],
@@ -57,10 +60,26 @@ export function buildDrawerGroups(isCoach: boolean, isAdmin: boolean): DrawerGro
     groups.push({
       title: 'Team',
       items: [
-        { path: '/team-management', label: 'Team', icon: Users },
+        { path: '/team-management', label: 'Team management', icon: Users },
         { path: '/team-management/roster', label: 'Roster', icon: Users },
         { path: '/team-management/schedule', label: 'Schedule', icon: ClipboardList },
-        { path: '/team-management/assignments', label: 'Assignments', icon: ClipboardList },
+        { path: '/team-management/assignments', label: 'Team workouts', icon: ClipboardList },
+      ],
+    });
+  }
+
+  if (!signedIn) {
+    return [{ title: 'Explore', items: [
+      { path: '/library', label: 'Training library', icon: Library },
+      { path: '/docs', label: 'Documentation', icon: BookOpen },
+    ] }];
+  }
+  if (!isCoach || hasTeam) {
+    groups.push({
+      title: 'Membership',
+      items: [
+        hasTeam ? { path: '/team', label: 'My team', icon: Users } : { path: '/join', label: 'Join a team', icon: Users },
+        ...(!isCoach ? [{ path: '/team-management/request-access', label: 'Request coaching access', icon: ClipboardList }] : []),
       ],
     });
   }
@@ -72,7 +91,7 @@ export function buildDrawerGroups(isCoach: boolean, isAdmin: boolean): DrawerGro
     support.unshift({ path: '/diagnostics', label: 'Diagnostics', icon: Bug });
   }
   if (isAdmin) {
-    support.push({ path: '/feedback', label: 'Feedback', icon: MessageSquare });
+    support.push({ path: '/feedback', label: 'Feedback queue', icon: MessageSquare });
   }
   groups.push({ title: 'Support', items: support });
 
@@ -90,8 +109,11 @@ export function MobileNavigationDrawer({
   onClose,
   isCoach,
   isAdmin,
+  signedIn,
+  hasTeam,
+  onFeedback,
 }: MobileNavigationDrawerProps) {
-  const groups = buildDrawerGroups(isCoach, isAdmin);
+  const groups = buildDrawerGroups(isCoach, isAdmin, hasTeam, signedIn);
 
   return (
     <Sheet open={open} onClose={onClose} title="Menu" description="Everything outside the workout loop">
@@ -101,7 +123,7 @@ export function MobileNavigationDrawer({
             <p className="mb-2 px-1 text-[11px] font-semibold uppercase tracking-wider text-content-muted">
               {group.title}
             </p>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-2">
               {group.items.map((item) => {
                 const Icon = item.icon;
                 return (
@@ -109,12 +131,12 @@ export function MobileNavigationDrawer({
                     key={item.path}
                     to={item.path}
                     onClick={onClose}
-                    className="flex min-h-11 items-center gap-3 rounded-xl border border-border p-3 transition-colors hover:bg-surface-secondary focus:outline-none focus:ring-2 focus:ring-focus"
+                    className="flex min-h-11 items-center gap-2 rounded-xl border border-border p-2 transition-colors hover:bg-surface-secondary focus:outline-none focus:ring-2 focus:ring-focus"
                   >
                     <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-surface-secondary text-content-muted">
                       <Icon size={18} />
                     </span>
-                    <span className="min-w-0 flex-1 truncate text-sm font-medium text-content-primary">
+                    <span className="min-w-0 flex-1 break-words text-sm font-medium text-content-primary">
                       {item.label}
                     </span>
                   </Link>
@@ -123,6 +145,8 @@ export function MobileNavigationDrawer({
             </div>
           </div>
         ))}
+        <Button className="min-h-11 w-full" variant="secondary" icon={<MessageSquare size={18} />}
+          onClick={() => { onClose(); onFeedback(); }}>Send feedback</Button>
       </div>
     </Sheet>
   );
@@ -134,6 +158,7 @@ interface AccountSheetProps {
   displayName: string;
   email?: string;
   onSignOut: () => void;
+  loginUrl?: string;
 }
 
 const accountItems: DrawerItem[] = [
@@ -149,7 +174,14 @@ export function AccountSheet({
   displayName,
   email,
   onSignOut,
+  loginUrl,
 }: AccountSheetProps) {
+  if (loginUrl) return (
+    <Sheet open={open} onClose={onClose} title="Account">
+      <Link to={loginUrl} onClick={onClose} className="flex min-h-11 items-center text-accent-primary-text">Sign in</Link>
+      <Link to={`${loginUrl}&mode=signup`} onClick={onClose} className="flex min-h-11 items-center text-content-primary">Create account</Link>
+    </Sheet>
+  );
   return (
     <Sheet open={open} onClose={onClose} title={displayName} description={email}>
       <div className="space-y-2">

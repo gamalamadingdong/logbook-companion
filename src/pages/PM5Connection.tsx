@@ -169,7 +169,7 @@ export function PM5Connection() {
   }, [handedOverRwn]);
 
   return (
-    <main className="mx-auto max-w-4xl space-y-5 px-4 pb-24 pt-6 sm:px-6 sm:pt-8">
+    <section className="mx-auto max-w-4xl space-y-5 px-4 pb-24 pt-6 sm:px-6 sm:pt-8">
       <Breadcrumb items={[{ label: 'Log Dashboard', to: '/' }, { label: 'Train' }]} />
       <div>
         <h1 className="text-2xl font-semibold text-content-primary sm:text-3xl">Train with PM5</h1>
@@ -214,6 +214,6 @@ export function PM5Connection() {
       {flowState === 'summary' && captureState && (
         <PM5SummaryState state={captureState} retrying={captureRetrying} onRetry={() => void retryCapture()} />
       )}
-    </main>
+    </section>
   );
 }

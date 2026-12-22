@@ -31,10 +31,11 @@ import { CoachingNav } from '../../components/coaching/CoachingNav';
 import { format, addDays, addWeeks, subWeeks, startOfWeek, endOfWeek, isToday, eachDayOfInterval, parseISO } from 'date-fns';
 import {
   Plus, Trash2, Loader2, ChevronLeft, ChevronRight,
-  Calendar, Search, CheckSquare, X, Edit2, Repeat,
+  Calendar, Search, CheckSquare, Edit2, Repeat,
   BarChart3, CheckCircle2, Circle, Timer, UserPlus,
   ClipboardList,
 } from 'lucide-react';
+import { EditorDialog } from '../../components/ui/EditorDialog';
 import { EmptyState } from '../../components/ui';
 import { calculateWattsFromSplit } from '../../utils/paceCalculator';
 import { toast } from 'sonner';
@@ -58,6 +59,12 @@ import { notifyAssignmentCreated } from '../../services/notificationService';
 // ─── Main Page ──────────────────────────────────────────────────────────────
 
 export function CoachingAssignments() {
+  const { userId, teamId, orgId, filterTeamId } = useCoachingContext();
+  // Scope changes must discard pending lookups, lists and recipient selections together.
+  return <ScopedAssignments key={JSON.stringify([userId, orgId, teamId, filterTeamId])} />;
+}
+
+function ScopedAssignments() {
   const { userId, teamId, teamName, orgId, activeTeam, isLoadingTeam, filterTeamId, filterTeamName, teams } = useCoachingContext();
   const effectiveTeamId = filterTeamId ?? teamId;
   const canPrescribeTeam = (id: string | null | undefined) => teams.some(t => t.team_id === id && t.role === 'coach');
@@ -92,15 +99,15 @@ export function CoachingAssignments() {
   const [complianceReferenceDate] = useState(() => new Date());
 
   // Computed dates
-  const today = new Date();
-  const refDate = addDays(today, weekOffset * 7);
-  const weekStart = startOfWeek(refDate, { weekStartsOn: 1 }); // Monday
-  const weekEnd = endOfWeek(refDate, { weekStartsOn: 1 });
+  const monday = startOfWeek(new Date(), { weekStartsOn: 1 }).getTime();
+  const weekStart = useMemo(() => addWeeks(new Date(monday), weekOffset), [monday, weekOffset]);
+  const weekEnd = useMemo(() => endOfWeek(weekStart, { weekStartsOn: 1 }), [weekStart]);
   const weekDates = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
   const complianceRange = useMemo(() => getRangeForPreset(complianceRangePreset, complianceReferenceDate), [complianceRangePreset, complianceReferenceDate]);
 
   const loadData = useCallback(async () => {
     if (!effectiveTeamId) return;
+    setError(null);
     try {
       const fromStr = format(weekStart, 'yyyy-MM-dd');
       const toStr = format(weekEnd, 'yyyy-MM-dd');
@@ -126,7 +133,7 @@ export function CoachingAssignments() {
     } finally {
       setIsLoading(false);
     }
-  }, [effectiveTeamId, orgId, weekStart.toISOString(), weekEnd.toISOString()]);
+  }, [effectiveTeamId, orgId, weekStart, weekEnd]);
 
   useEffect(() => {
     if (!isLoadingTeam && effectiveTeamId) {
@@ -150,7 +157,7 @@ export function CoachingAssignments() {
     ])
       .then(([prev, next]) => setAdjacentWeekHasData({ prev: prev.length > 0, next: next.length > 0 }))
       .catch(() => { /* non-critical */ });
-  }, [effectiveTeamId, isLoadingTeam, orgId, weekStart.toISOString()]);
+  }, [effectiveTeamId, isLoadingTeam, orgId, weekStart]);
 
   // Load ALL assignments for list view (no date filter)
   const loadAllAssignments = useCallback(async () => {
@@ -172,10 +179,8 @@ export function CoachingAssignments() {
 
   // Fetch list data when switching to list view
   useEffect(() => {
-    if (viewMode === 'list' && allAssignments.length === 0 && !isLoadingList) {
-      loadAllAssignments();
-    }
-  }, [viewMode, allAssignments.length, isLoadingList, loadAllAssignments]);
+    if (viewMode === 'list') void loadAllAssignments();
+  }, [viewMode, loadAllAssignments]);
 
   // Fetch compliance data for the selected range
   const loadComplianceData = useCallback(async () => {
@@ -202,26 +207,21 @@ export function CoachingAssignments() {
       loadComplianceData();
     }
   }, [viewMode, effectiveTeamId, isLoadingTeam, loadComplianceData]);
-
   const handleCreate = async (input: GroupAssignmentInput, athleteIds: string[]) => {
-    if (input.org_id ? !canPrescribeClub : !canPrescribeTeam(input.team_id)) return;
-    try {
-      const assignment = await createGroupAssignment(input, athleteIds);
-      notifyAssignmentCreated(assignment.id, userId).catch((notificationError) => {
-        console.error('Failed to notify assignment recipients:', notificationError);
-      });
-      toast.success('Workout assigned');
-      setShowCreateForm(false);
-      await loadData();
-      if (viewMode === 'compliance') await loadComplianceData();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to create assignment');
-      if (err instanceof AssignmentDeliveryError) {
-        setShowCreateForm(false);
-        await loadData();
-        if (viewMode === 'compliance') await loadComplianceData();
-      }
+    if (input.org_id
+      ? input.org_id !== orgId || !canPrescribeClub
+      : !filterTeamId || input.team_id !== filterTeamId || !canPrescribeTeam(filterTeamId)) {
+      throw new Error('Check the team and your permissions before assigning.');
     }
+    const assignment = await createGroupAssignment(input, athleteIds);
+    notifyAssignmentCreated(assignment.id, userId).catch((notificationError) => {
+      console.error('Failed to notify assignment recipients:', notificationError);
+    });
+  };
+
+  const finishCreate = async () => {
+    setShowCreateForm(false);
+    await Promise.all([loadData(), loadAllAssignments(), ...(viewMode === 'compliance' ? [loadComplianceData()] : [])]);
   };
 
   const handleDelete = async (id: string) => {
@@ -256,7 +256,7 @@ export function CoachingAssignments() {
       }
       toast.success('Assignment updated');
       setEditingAssignment(null);
-      await loadData();
+      await Promise.all([loadData(), loadAllAssignments()]);
       if (viewMode === 'compliance') await loadComplianceData();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to update');
@@ -586,6 +586,7 @@ export function CoachingAssignments() {
             squads={squads}
             templates={templates}
             onCreate={handleCreate}
+            onFinished={finishCreate}
             onCancel={() => setShowCreateForm(false)}
           />
         )}
@@ -754,6 +755,7 @@ function CreateAssignmentForm({
   squads,
   templates,
   onCreate,
+  onFinished,
   onCancel,
 }: {
   teamId: string;
@@ -762,6 +764,7 @@ function CreateAssignmentForm({
   athletes: CoachingAthlete[];
   squads: string[];
   templates: WorkoutTemplateListItem[];
+  onFinished: () => Promise<void>;
   onCreate: (input: GroupAssignmentInput, athleteIds: string[]) => Promise<void>;
   onCancel: () => void;
 }) {
@@ -769,27 +772,30 @@ function CreateAssignmentForm({
   const [date, setDate] = useState(format(new Date(), 'yyyy-MM-dd'));
   const [title, setTitle] = useState('');
   const [instructions, setInstructions] = useState('');
-  const { teams } = useCoachingContext();
-  const canPrescribeClub = teams.some(t => t.org_id === orgId && (t.org_role === 'owner' || t.org_role === 'admin'));
-  const [assignTo, setAssignTo] = useState<'all' | 'squad' | 'org'>(orgId && canPrescribeClub ? 'org' : 'all');
+  const { teams, filterTeamId, teamName, filterTeamName, activeTeam } = useCoachingContext();
+  const clubTeams = teams.filter(t => orgId && t.org_id === orgId);
+  const canPrescribeClub = clubTeams.some(t => t.org_role === 'owner' || t.org_role === 'admin');
+  const teamLabel = filterTeamName || teamName;
+  const [assignTo, setAssignTo] = useState<'all' | 'squad' | 'org' | null>(filterTeamId ? 'all' : null);
   const [selectedSquad, setSelectedSquad] = useState('');
   const [templateSearch, setTemplateSearch] = useState('');
-  const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
   const [repeatMode, setRepeatMode] = useState<'none' | 'daily' | 'weekdays' | 'weekly'>('none');
   const [repeatUntil, setRepeatUntil] = useState(format(addDays(new Date(), 7), 'yyyy-MM-dd'));
-  const [orgAthletes, setOrgAthletes] = useState<CoachingAthlete[]>([]);
-  const [isLoadingOrgAthletes, setIsLoadingOrgAthletes] = useState(false);
+  const [orgAthletes, setOrgAthletes] = useState<CoachingAthlete[] | null>(null);
+  const [rosterError, setRosterError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
-  // Load org athletes when "All Teams" is selected (exclude coxswains)
   useEffect(() => {
-    if (assignTo === 'org' && orgId && orgAthletes.length === 0) {
-      setIsLoadingOrgAthletes(true);
-      getOrgAthletes(orgId)
-        .then((all) => setOrgAthletes(all.filter((a) => a.side !== 'coxswain')))
-        .catch(() => {})
-        .finally(() => setIsLoadingOrgAthletes(false));
-    }
-  }, [assignTo, orgId, orgAthletes.length]);
+    if (assignTo !== 'org' || !orgId || !canPrescribeClub) return;
+    let cancelled = false;
+    getOrgAthletes(orgId).then(all => {
+      if (!cancelled) setOrgAthletes(all.filter(a => a.side !== 'coxswain'));
+    }).catch(() => {
+      if (!cancelled) setRosterError(true);
+    });
+    return () => { cancelled = true; };
+  }, [assignTo, orgId, canPrescribeClub, attempt]);
 
   // Filter templates by search
   const filteredTemplates = templateSearch
@@ -802,49 +808,35 @@ function CreateAssignmentForm({
 
   const selectedTemplate = templates.find((t) => t.id === templateId);
 
-  // Determine which athletes get this assignment
-  const targetAthleteIds =
-    assignTo === 'org'
-      ? orgAthletes.map((a) => a.id)
-      : assignTo === 'all'
-      ? athletes.map((a) => a.id)
-      : athletes.filter((a) => a.squad === selectedSquad).map((a) => a.id);
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!templateId) {
-      toast.error('Please select a workout template');
-      return;
-    }
-    if (targetAthleteIds.length === 0) {
-      toast.error('No athletes match the selected group');
-      return;
-    }
-
-    setIsSaving(true);
+  const audience = assignTo === 'org' ? (canPrescribeClub ? orgAthletes ?? [] : [])
+    : !filterTeamId ? []
+    : assignTo === 'all' ? athletes
+    : assignTo === 'squad' && selectedSquad ? athletes.filter(a => a.squad === selectedSquad) : [];
+  const targetAthleteIds = [...new Set(audience.map(a => a.id))];
+  const teamCount = assignTo === 'org' ? clubTeams.length : 1;
+  const scopeLabel = assignTo === 'org' ? activeTeam?.org_name || 'Entire club'
+    : assignTo === 'squad' ? `${teamLabel} · ${selectedSquad}` : teamLabel;
+  const dates = useMemo(() => {
+    if (!date) return [];
+    if (repeatMode === 'none') return [date];
+    if (!repeatUntil || repeatUntil <= date) return [];
+    const start = parseISO(date);
+    const days = eachDayOfInterval({ start: addDays(start, 1), end: parseISO(repeatUntil) });
+    return [date, ...days.filter(day => repeatMode === 'daily' ||
+      (repeatMode === 'weekdays' ? day.getDay() !== 0 && day.getDay() !== 6 : day.getDay() === start.getDay())
+    ).map(day => format(day, 'yyyy-MM-dd'))];
+  }, [date, repeatMode, repeatUntil]);
+  const summary = `${scopeLabel} · ${teamCount} team${teamCount === 1 ? '' : 's'} · ${targetAthleteIds.length} athlete${targetAthleteIds.length === 1 ? '' : 's'}`;
+  const dateSummary = dates.length < 2 ? date : `${dates.length} dates · ${date} – ${dates[dates.length - 1]}`;
+  const ready = !!selectedTemplate && !!dates.length && !!targetAthleteIds.length;
+  const handleSubmit = async () => {
+    if (!ready) return;
+    const isOrgLevel = assignTo === 'org';
+    if (isOrgLevel && !window.confirm(`Assign “${selectedTemplate.name}” to all teams?\n${summary}\n${dateSummary}`)) return;
+    setSaveError('');
+    let created = 0;
     try {
-      // Generate all dates based on recurrence
-      const dates: string[] = [date];
-      if (repeatMode !== 'none') {
-        const startDate = parseISO(date);
-        const endDate = parseISO(repeatUntil);
-        if (endDate > startDate) {
-          const allDays = eachDayOfInterval({ start: addDays(startDate, 1), end: endDate });
-          for (const d of allDays) {
-            const dow = d.getDay();
-            if (repeatMode === 'daily') {
-              dates.push(format(d, 'yyyy-MM-dd'));
-            } else if (repeatMode === 'weekdays' && dow >= 1 && dow <= 5) {
-              dates.push(format(d, 'yyyy-MM-dd'));
-            } else if (repeatMode === 'weekly' && dow === startDate.getDay()) {
-              dates.push(format(d, 'yyyy-MM-dd'));
-            }
-          }
-        }
-      }
-
       for (const d of dates) {
-        const isOrgLevel = assignTo === 'org' && orgId;
         await onCreate(
           {
             team_id: isOrgLevel ? null : teamId,
@@ -857,22 +849,30 @@ function CreateAssignmentForm({
           },
           targetAthleteIds
         );
+        created++;
       }
-      if (dates.length > 1) {
-        toast.success(`Created ${dates.length} assignments`);
+      toast.success(created === 1 ? 'Workout assigned' : `Created ${created} assignments`);
+      await onFinished();
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to create assignment';
+      if (created || err instanceof AssignmentDeliveryError) {
+        toast.error(`${created} delivered. Stopped at ${dates[created]}. ${message}`);
+        await onFinished();
+      } else {
+        setSaveError(message);
       }
-    } finally {
-      setIsSaving(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
-      <div className="bg-neutral-900 border border-neutral-700 rounded-xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
-        <div className="space-y-5 p-4 sm:p-6">
-          <h2 className="text-lg font-semibold text-neutral-100">Assign Workout</h2>
-
-          <form onSubmit={handleSubmit} className="space-y-4">
+    <EditorDialog title="Assign Workout" size="lg" onCancel={onCancel} onSave={handleSubmit}
+      disabled={!ready} submitLabel={assignTo === 'org' ? 'Review all teams' : 'Assign'}
+      summary={<div aria-live="polite" className="text-sm text-content-secondary">
+        {assignTo && <p>{summary}</p>}
+        {dates.length ? <p>{dateSummary}</p> : <p>Check the start and repeat end dates.</p>}
+        {saveError && <p role="alert" className="text-accent-danger">{saveError}</p>}
+      </div>}>
+          <div className="space-y-4">
             {/* Template Search + Select */}
             <div>
               <label htmlFor="assignment-template-select" className="block text-sm font-medium text-neutral-300 mb-1">
@@ -934,11 +934,10 @@ function CreateAssignmentForm({
 
             {/* Assign To */}
             <div>
-              <label className="block text-sm font-medium text-neutral-300 mb-1">
-                Assign To
-              </label>
-              <div className="flex gap-3">
-                <label className="flex items-center gap-2 text-sm text-neutral-300">
+              <p className="mb-1 text-sm font-medium text-content-secondary">Assign to</p>
+              {!filterTeamId && <p className="text-sm text-content-muted">Choose all teams below or select a team in the workspace first.</p>}
+              <div className="flex flex-wrap gap-x-4">
+                {filterTeamId && <label className="flex min-h-11 items-center gap-2 text-sm">
                   <input
                     type="radio"
                     name="assignTo"
@@ -946,9 +945,9 @@ function CreateAssignmentForm({
                     onChange={() => setAssignTo('all')}
                     className="accent-indigo-500"
                   />
-                  All Athletes ({athletes.length})
-                </label>
-                {squads.length > 0 && (
+                  {teamLabel} ({athletes.length})
+                </label>}
+                {filterTeamId && squads.length > 0 && (
                   <label className="flex items-center gap-2 text-sm text-neutral-300">
                     <input
                       type="radio"
@@ -965,19 +964,18 @@ function CreateAssignmentForm({
                     <input
                       type="radio"
                       name="assignTo"
+                      onChange={() => { setOrgAthletes(null); setRosterError(false); setAssignTo('org'); }}
                       checked={assignTo === 'org'}
-                      onChange={() => setAssignTo('org')}
                       className="accent-indigo-500"
                     />
-                    All Teams (Org)
+                    All teams in this club
                   </label>
                 )}
               </div>
-              {assignTo === 'org' && isLoadingOrgAthletes && (
-                <div className="mt-1 text-xs text-indigo-400 flex items-center gap-1">
-                  <Loader2 className="w-3 h-3 animate-spin" /> Loading org athletes…
-                </div>
-              )}
+              {assignTo === 'org' && (rosterError ? (
+                <p role="alert">Could not load recipients. <button type="button" className="min-h-11 underline"
+                  onClick={() => { setRosterError(false); setAttempt(n => n + 1); }}>Retry</button></p>
+              ) : !orgAthletes && <p role="status">Loading club athletes…</p>)}
               {assignTo === 'squad' && (
                 <>
                   <label htmlFor="assignment-squad-select" className="block text-sm font-medium text-neutral-300 mt-2 mb-1">
@@ -999,10 +997,8 @@ function CreateAssignmentForm({
                   </select>
                 </>
               )}
-              <div className="mt-1 text-xs text-neutral-500">
-                {targetAthleteIds.length} athlete{targetAthleteIds.length !== 1 ? 's' : ''} will
-                receive this assignment
-              </div>
+              {assignTo && !targetAthleteIds.length && (assignTo !== 'org' || orgAthletes) &&
+                <p className="text-sm text-content-muted">{assignTo === 'squad' && !selectedSquad ? 'Choose a squad.' : 'No eligible athletes.'}</p>}
             </div>
 
             {/* Title (optional) */}
@@ -1069,29 +1065,8 @@ function CreateAssignmentForm({
               )}
             </div>
 
-            {/* Actions */}
-            <div className="flex gap-3 justify-end pt-2">
-              <button
-                type="button"
-                onClick={onCancel}
-                className="px-4 py-2 text-sm text-neutral-400 hover:text-neutral-200 transition-colors"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={isSaving || !templateId}
-                title={!templateId ? 'Select a workout template first' : undefined}
-                className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-500 disabled:bg-neutral-700 disabled:text-neutral-500 text-white px-5 py-2 rounded-lg text-sm font-medium transition-colors"
-              >
-                {isSaving && <Loader2 className="w-4 h-4 animate-spin" />}
-                Assign
-              </button>
-            </div>
-          </form>
-        </div>
-      </div>
-    </div>
+          </div>
+    </EditorDialog>
   );
 }
 
@@ -1167,7 +1142,8 @@ export function ResultsEntryModal({
   }, [assignment.canonical_name, assignment.template_name, assignment.title, assignment.workout_structure]);
   const isInterval = shape.reps > 1;
 
-  const [entries, setEntries] = useState<AthleteResultEntry[]>([]);
+  const loadedEntries = React.useRef<AthleteResultEntry[]>([]);
+  const [entries, setEntries] = useState<AthleteResultEntry[]>(loadedEntries.current);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [isAddingAthlete, setIsAddingAthlete] = useState(false);
@@ -1248,6 +1224,7 @@ export function ResultsEntryModal({
             isTest: assignment.is_test_template ?? false,
           };
         });
+        loadedEntries.current = mapped;
         setEntries(mapped);
       } catch {
         if (!cancelled) {
@@ -1670,34 +1647,17 @@ export function ResultsEntryModal({
   };
 
   return (
-    <div className="fixed inset-0 bg-black/60 flex items-end sm:items-center justify-center z-50 p-0 sm:p-4">
-      <div className="bg-neutral-900 border border-neutral-700 rounded-t-xl sm:rounded-xl shadow-2xl w-full sm:max-w-5xl max-h-[95vh] sm:max-h-[90vh] flex flex-col">
-        {/* Header */}
-        <div className="flex items-center justify-between p-5 border-b border-neutral-800">
-          <div>
-            <h2 className="text-lg font-semibold text-neutral-100">Enter Results</h2>
-            <p className="text-sm text-neutral-400 mt-0.5">
-              {assignment.title || assignment.template_name || 'Workout'}
-              {assignment.training_zone && (
-                <span className="ml-2 text-xs px-1.5 py-0.5 rounded bg-neutral-800 text-neutral-400">
-                  {assignment.training_zone}
-                </span>
-              )}
-              {assignment.is_test_template && (
-                <span className="ml-2 text-xs px-1.5 py-0.5 rounded bg-indigo-900/40 text-indigo-400 font-medium">
-                  TEST
-                </span>
-              )}
-              <span className="ml-2 text-xs text-neutral-500">{shape.label}</span>
-            </p>
-          </div>
-          <button onClick={onClose} className="min-h-11 min-w-11 p-2 hover:bg-neutral-800 rounded-lg transition-colors" aria-label="Close">
-            <X className="w-5 h-5 text-neutral-400" />
-          </button>
-        </div>
-
-        {/* Body */}
-        <div className="flex-1 overflow-auto p-5">
+    <EditorDialog title="Enter Results" size="full" standaloneControls
+      saving={isSaving || isAddingAthlete} disabled={isLoading || entries.length === 0}
+      dirty={entries !== loadedEntries.current}
+      onSave={handleSave} onCancel={onClose} submitLabel="Save Results">
+      <div className="break-words text-sm text-content-secondary">
+        {assignment.title || assignment.template_name || 'Workout'} · {shape.label}
+        {assignment.training_zone && ` · ${assignment.training_zone}`}
+        {assignment.is_test_template && ' · TEST'}
+        {shape.type !== 'freeform' && <p>Split auto-calculated</p>}
+      </div>
+      <div>
           {resultWeightColumnAvailability === false && (
             <div className="mb-3 rounded-lg border border-amber-700/40 bg-amber-900/20 px-3 py-2 text-xs text-amber-300">
               Assignment result weight column is not present in this database yet. Weight inputs are visible but will not persist until the migration adding
@@ -1800,7 +1760,7 @@ export function ResultsEntryModal({
                       />
 
                       {/* Name */}
-                      <div className="w-full md:w-36 truncate">
+                      <div className="min-w-0 flex-1 md:flex-none md:w-36 truncate">
                         <span className={`text-sm font-medium md:font-normal ${entry.wasCompleted ? 'text-emerald-400/60' : 'text-neutral-200'}`}>
                           {athlete?.name ?? 'Unknown'}
                         </span>
@@ -1825,7 +1785,7 @@ export function ResultsEntryModal({
 
                       {/* Single-piece entry */}
                       {!isInterval && (
-                        <div className="flex items-center gap-2 w-full md:w-auto mt-1 md:mt-0 pl-6 md:pl-0">
+                        <div className="flex flex-wrap md:flex-nowrap items-center gap-2 w-full md:w-auto mt-1 md:mt-0 md:pl-0">
                           <div className="md:hidden text-[11px] text-neutral-500 uppercase w-10 shrink-0">{primaryLabel}</div>
                           {entry.primaryDnf ? (
                             <button
@@ -1856,7 +1816,8 @@ export function ResultsEntryModal({
                           >
                             DNF
                           </button>
-                          <div className="md:hidden text-[11px] text-neutral-500 uppercase w-8 shrink-0">SPM</div>
+                          <div className="basis-full md:hidden" />
+                          <div className="md:hidden text-[11px] text-neutral-500 uppercase w-10 shrink-0">SPM</div>
                           <input
                             type="text"
                             value={entry.spm}
@@ -1964,31 +1925,8 @@ export function ResultsEntryModal({
               })}
             </div>
           )}
-        </div>
-
-        {/* Footer */}
-        <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between p-4 sm:p-5 border-t border-neutral-800 gap-3">
-          <div className="text-xs text-neutral-600 text-center sm:text-left">
-            {shape.type !== 'freeform' && (
-              <>Split auto-calculated</>
-            )}
-          </div>
-          <div className="flex gap-3 justify-end">
-            <button onClick={onClose} className="px-4 py-2 text-sm text-neutral-400 hover:text-neutral-200 transition-colors">
-              Cancel
-            </button>
-            <button
-              onClick={handleSave}
-              disabled={isSaving}
-              className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-500 disabled:bg-neutral-700 text-white px-5 py-2 rounded-lg text-sm font-medium transition-colors"
-            >
-              {isSaving && <Loader2 className="w-4 h-4 animate-spin" />}
-              Save Results
-            </button>
-          </div>
-        </div>
       </div>
-    </div>
+    </EditorDialog>
   );
 }
 
@@ -2310,13 +2248,15 @@ function EditAssignmentModal({
   orgId: string | null;
   onSave: (
     updates: { title?: string | null; instructions?: string | null; scheduled_date?: string },
-    newAthleteIds: string[]
+    newAthleteIds?: string[]
   ) => Promise<void>;
   onClose: () => void;
 }) {
   const isOrgAssignment = !!assignment.org_id;
   // The effective athlete list: org-wide for org assignments, team-scoped otherwise
-  const effectiveAthletes = isOrgAssignment && orgAthletes.length > 0 ? orgAthletes : athletes;
+  const effectiveAthletes = isOrgAssignment ? orgAthletes : athletes;
+  const [recipientError, setRecipientError] = useState(false);
+  const [changedRecipients, setChangedRecipients] = useState(false);
 
   const [title, setTitle] = useState(assignment.title ?? '');
   const [instructions, setInstructions] = useState(assignment.instructions ?? '');
@@ -2329,7 +2269,9 @@ function EditAssignmentModal({
 
   // Load current assigned athlete IDs to pre-populate the selector
   useEffect(() => {
+    let cancelled = false;
     getAssignmentAthleteIds(assignment.id).then((idList) => {
+        if (cancelled) return;
         const ids = new Set<string>(idList);
         const allEffectiveIds = new Set(effectiveAthletes.map((a) => a.id));
         const isAll = ids.size === allEffectiveIds.size && [...ids].every((id) => allEffectiveIds.has(id));
@@ -2359,7 +2301,10 @@ function EditAssignmentModal({
           }
         }
         setIsLoadingCurrent(false);
+      }).catch(() => {
+        if (!cancelled) setRecipientError(true);
       });
+    return () => { cancelled = true; };
   }, [assignment.id, effectiveAthletes, athletes, squads, isOrgAssignment]);
 
   // Derive target IDs from current selector state
@@ -2379,17 +2324,19 @@ function EditAssignmentModal({
     });
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (targetAthleteIds.length === 0) {
+  const handleSubmit = async () => {
+    if (isLoadingCurrent || recipientError) return;
+    if (changedRecipients && targetAthleteIds.length === 0) {
       toast.error('No athletes selected');
       return;
     }
+    if (changedRecipients && assignTo === 'org' &&
+        !window.confirm(`Update all teams with ${targetAthleteIds.length} recipients?`)) return;
     setIsSaving(true);
     try {
       await onSave(
         { title: title || null, instructions: instructions || null, scheduled_date: date },
-        targetAthleteIds
+        changedRecipients ? [...new Set(targetAthleteIds)] : undefined
       );
     } finally {
       setIsSaving(false);
@@ -2397,16 +2344,9 @@ function EditAssignmentModal({
   };
 
   return (
-    <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
-      <div className="bg-neutral-900 border border-neutral-700 rounded-xl shadow-2xl w-full max-w-md max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center justify-between p-5 border-b border-neutral-800">
-          <h2 className="text-lg font-semibold text-neutral-100">Edit Assignment</h2>
-          <button onClick={onClose} className="min-h-11 min-w-11 p-2 hover:bg-neutral-800 rounded-lg transition-colors" aria-label="Close">
-            <X className="w-5 h-5 text-neutral-400" />
-          </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="p-5 space-y-4">
+    <EditorDialog title="Edit Assignment" onCancel={onClose} onSave={handleSubmit}
+      saving={isSaving} disabled={isLoadingCurrent || !!recipientError} submitLabel="Save">
+        <div className="space-y-4">
           {/* Template (read-only) */}
           <div>
             <label className="block text-sm font-medium text-neutral-400 mb-1">Template</label>
@@ -2434,9 +2374,9 @@ function EditAssignmentModal({
           </div>
 
           {/* Assigned Athletes */}
-          <div>
+          <div onChangeCapture={() => setChangedRecipients(true)}>
             <label className="block text-sm font-medium text-neutral-300 mb-1">Assigned To</label>
-            {isLoadingCurrent ? (
+            {recipientError ? <p role="alert">Could not load recipients. Close and reopen to retry.</p> : isLoadingCurrent ? (
               <div className="flex items-center gap-2 text-sm text-neutral-500 py-2">
                 <Loader2 className="w-4 h-4 animate-spin" /> Loading current members…
               </div>
@@ -2560,22 +2500,7 @@ function EditAssignmentModal({
             />
           </div>
 
-          {/* Actions */}
-          <div className="flex gap-3 justify-end pt-2">
-            <button type="button" onClick={onClose} className="px-4 py-2 text-sm text-neutral-400 hover:text-neutral-200 transition-colors">
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={isSaving || isLoadingCurrent}
-              className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-500 disabled:bg-neutral-700 text-white px-5 py-2 rounded-lg text-sm font-medium transition-colors"
-            >
-              {isSaving && <Loader2 className="w-4 h-4 animate-spin" />}
-              Save
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+        </div>
+    </EditorDialog>
   );
 }

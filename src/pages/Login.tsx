@@ -13,8 +13,8 @@ type AuthMode = 'login' | 'signup' | 'forgot-password';
 
 export const Login: React.FC = () => {
     const { user, session, loginAsGuest } = useAuth();
-    const [mode, setMode] = useState<AuthMode>('login');
     const [searchParams] = useSearchParams();
+    const [mode, setMode] = useState<AuthMode>(() => searchParams.get('mode') === 'signup' ? 'signup' : 'login');
     const startEventSent = useRef(false);
     const crossAppRedirectStarted = useRef(false);
 
