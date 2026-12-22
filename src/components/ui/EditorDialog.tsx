@@ -56,7 +56,7 @@ export function EditorDialog({
     </fieldset>
   );
   return (
-    <Modal open title={title} size={size} onClose={dismiss} placement="mobile-sheet"
+    <Modal open title={title} size={size} onClose={dismiss} placement="mobile-sheet" className="!bg-surface-page"
       fitVisualViewport closeOnBackdrop={false} bodyClassName="overscroll-contain"
       footer={
         <div className="w-full space-y-2">

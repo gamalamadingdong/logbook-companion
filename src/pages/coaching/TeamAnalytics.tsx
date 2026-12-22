@@ -39,7 +39,7 @@ import {
   getRangeForPreset,
 } from '../../services/coaching/analyticsView';
 
-const SEGMENT_WRAP_CLASS = 'flex items-center gap-1.5 shrink-0 rounded-lg border border-neutral-300 bg-neutral-100 p-1 dark:border-neutral-700/60 dark:bg-neutral-900/70';
+const SEGMENT_WRAP_CLASS = 'flex max-w-full flex-wrap items-center gap-1.5 rounded-lg [&_button]:min-h-11 [&_button]:min-w-11 border border-neutral-300 bg-neutral-100 p-1 dark:border-neutral-700/60 dark:bg-neutral-900/70';
 const INACTIVE_SEGMENT_CLASS = 'bg-transparent text-neutral-600 hover:bg-white hover:text-neutral-900 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-neutral-200';
 
 export function TeamAnalytics() {
@@ -423,7 +423,7 @@ export function TeamAnalytics() {
                     <button
                       key={option.value}
                       type="button"
-                      onClick={() => setTimeRangePreset(option.value)}
+                      aria-pressed={timeRangePreset === option.value} onClick={() => setTimeRangePreset(option.value)}
                       className={`px-3 py-1.5 text-[11px] font-medium rounded-md transition-colors ${timeRangePreset === option.value ? 'bg-indigo-600 text-white shadow-sm' : INACTIVE_SEGMENT_CLASS}`}
                     >
                       {option.label}
@@ -434,11 +434,11 @@ export function TeamAnalytics() {
                 {/* Workout mode */}
                 <div className={SEGMENT_WRAP_CLASS}>
                   <button
-                    onClick={() => setTitanTestOnly(false)}
+                    aria-pressed={titanTestOnly === false} onClick={() => setTitanTestOnly(false)}
                     className={`px-3 py-1.5 text-[11px] font-medium rounded-md transition-colors ${!titanTestOnly ? 'bg-indigo-600 text-white shadow-sm' : INACTIVE_SEGMENT_CLASS}`}
                   >All Workouts</button>
                   <button
-                    onClick={() => setTitanTestOnly(true)}
+                    aria-pressed={titanTestOnly === true} onClick={() => setTitanTestOnly(true)}
                     className={`px-3 py-1.5 text-[11px] font-medium rounded-md transition-colors ${titanTestOnly ? 'bg-indigo-600 text-white shadow-sm' : INACTIVE_SEGMENT_CLASS}`}
                   >Tests Only</button>
                 </div>
@@ -520,7 +520,7 @@ export function TeamAnalytics() {
 
         {/* Tab switcher + Share */}
         {!isLoading && (hasLeaderboardData || hasErgData) && (
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex w-full items-center gap-1 overflow-x-auto rounded-lg sm:w-fit border border-neutral-300 bg-neutral-100 p-1 w-fit dark:border-neutral-700/60 dark:bg-neutral-900/70">
               <button
                 onClick={() => setAnalyticsTab('leaderboard')}

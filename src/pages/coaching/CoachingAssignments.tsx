@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { Link } from 'react-router-dom';
+import { Button } from '../../components/ui/Button';
+import { practiceNavigation } from '../../utils/practiceNavigation';
+import { Link, useLocation } from 'react-router-dom';
 import { useCoachingContext } from '../../hooks/useCoachingContext';
 import { useMeasurementUnits } from '../../hooks/useMeasurementUnits';
 import {
@@ -28,10 +30,10 @@ import {
 import { fetchTemplates } from '../../services/templateService';
 import type { WorkoutTemplateListItem } from '../../types/workoutStructure.types';
 import { CoachingNav } from '../../components/coaching/CoachingNav';
-import { format, addDays, addWeeks, subWeeks, startOfWeek, endOfWeek, isToday, eachDayOfInterval, parseISO } from 'date-fns';
+import { format, differenceInCalendarWeeks, addDays, addWeeks, subWeeks, startOfWeek, endOfWeek, isToday, eachDayOfInterval, parseISO } from 'date-fns';
 import {
   Plus, Trash2, Loader2, ChevronLeft, ChevronRight,
-  Calendar, Search, CheckSquare, Edit2, Repeat,
+  Search, CheckSquare, Edit2, Repeat,
   BarChart3, CheckCircle2, Circle, Timer, UserPlus,
   ClipboardList,
 } from 'lucide-react';
@@ -83,15 +85,17 @@ function ScopedAssignments() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [showCreateForm, setShowCreateForm] = useState(false);
-  const [weekOffset, setWeekOffset] = useState(0);
+  const { date: practiceDate } = practiceNavigation(useLocation().search);
+  const [weekOffset, setWeekOffset] = useState(() => practiceDate
+    ? differenceInCalendarWeeks(parseISO(practiceDate), new Date(), { weekStartsOn: 1 }) : 0);
   const [bulkCompleteAssignmentId, setBulkCompleteAssignmentId] = useState<string | null>(null);
   const [editingAssignment, setEditingAssignment] = useState<GroupAssignment | null>(null);
-  const [viewMode, setViewMode] = useState<'calendar' | 'compliance' | 'list'>('list');
+  const [viewMode, setViewMode] = useState<'calendar' | 'compliance' | 'list'>(practiceDate ? 'calendar' : 'list');
   const [allAssignments, setAllAssignments] = useState<GroupAssignment[]>([]);
   const [allComplianceCells, setAllComplianceCells] = useState<ComplianceCell[]>([]);
   const [isLoadingList, setIsLoadingList] = useState(false);
   const [adjacentWeekHasData, setAdjacentWeekHasData] = useState<{ prev: boolean; next: boolean }>({ prev: false, next: false });
-  const [selectedDate, setSelectedDate] = useState<string>(format(new Date(), 'yyyy-MM-dd'));
+  const [selectedDate, setSelectedDate] = useState<string>(practiceDate || format(new Date(), 'yyyy-MM-dd'));
   const [complianceRangePreset, setComplianceRangePreset] = useState<AnalyticsRangePreset>('4w');
   const [complianceAssignments, setComplianceAssignments] = useState<GroupAssignment[]>([]);
   const [complianceCellsForRange, setComplianceCellsForRange] = useState<ComplianceCell[]>([]);
@@ -319,9 +323,9 @@ function ScopedAssignments() {
       <CoachingNav />
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 sm:py-6 space-y-4">
         {/* ── Header Row: Title + View Toggle + Action ── */}
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-wrap gap-3 items-center justify-between">
           {/* Left: Title + scope indicator */}
-          <div className="shrink-0">
+          <div className="min-w-0 break-words">
             <h1 className="text-xl sm:text-2xl font-bold text-neutral-100">
               Team Workouts
             </h1>
@@ -333,45 +337,19 @@ function ScopedAssignments() {
           </div>
 
           {/* Right: View Toggle + Create */}
-          <div className="flex items-center gap-2 justify-between sm:justify-end">
-            <div className="flex gap-0.5 bg-neutral-800/50 rounded-lg p-0.5">
-              <button
-                onClick={() => setViewMode('calendar')}
-                className={`flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors ${
-                  viewMode === 'calendar'
-                    ? 'bg-neutral-700 text-white shadow-sm'
-                    : 'text-neutral-400 hover:text-neutral-200'
-                }`}
-              >
-                <Calendar className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Calendar</span>
-              </button>
-              <button
-                onClick={() => setViewMode('compliance')}
-                className={`flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors ${
-                  viewMode === 'compliance'
-                    ? 'bg-neutral-700 text-white shadow-sm'
-                    : 'text-neutral-400 hover:text-neutral-200'
-                }`}
-              >
-                <BarChart3 className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Compliance</span>
-              </button>
-              <button
-                onClick={() => setViewMode('list')}
-                className={`flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors ${
-                  viewMode === 'list'
-                    ? 'bg-neutral-700 text-white shadow-sm'
-                    : 'text-neutral-400 hover:text-neutral-200'
-                }`}
-              >
-                <ClipboardList className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">List</span>
-              </button>
+          <div className="flex flex-wrap items-center gap-2 justify-between sm:justify-end">
+            <div role="group" aria-label="Workout view" className="flex flex-wrap gap-1 rounded-lg bg-surface-well p-1">
+              {(['calendar', 'compliance', 'list'] as const).map(mode => (
+                <Button key={mode} variant={viewMode === mode ? 'coaching' : 'ghost'} size="sm"
+                  aria-pressed={viewMode === mode} className="min-h-11 min-w-11 px-2 aria-pressed:underline aria-pressed:underline-offset-4"
+                  onClick={() => setViewMode(mode)}>
+                  {mode === 'calendar' ? 'Calendar' : mode === 'compliance' ? 'Compliance' : 'List'}
+                </Button>
+              ))}
             </div>
             {canCreateAssignment && (<button
               onClick={() => setShowCreateForm(true)}
-              className="flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white px-3 sm:px-4 py-2 rounded-lg text-sm font-medium transition-colors"
+              className="flex min-h-11 items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white px-3 sm:px-4 py-2 rounded-lg text-sm font-medium transition-colors"
             >
               <Plus className="w-4 h-4" />
               <span className="hidden sm:inline">Assign Workout</span>
@@ -439,9 +417,12 @@ function ScopedAssignments() {
         ) : (
         <>
         {/* ── Calendar: Week Navigator ── */}
-        <div className="flex items-center gap-2 sm:gap-3 justify-center">
+        <div className="flex items-center gap-2 sm:gap-3 justify-center [&_button]:min-h-11 [&_button]:min-w-11">
           <button
-            onClick={() => setWeekOffset((w) => w - 1)}
+            onClick={() => {
+              setWeekOffset(w => w - 1);
+              setSelectedDate(date => format(addWeeks(parseISO(date), -1), 'yyyy-MM-dd'));
+            }}
             className="relative p-1.5 rounded-lg hover:bg-neutral-800 text-neutral-400 hover:text-neutral-200 transition-colors"
             aria-label="Previous week"
           >
@@ -449,7 +430,10 @@ function ScopedAssignments() {
             {adjacentWeekHasData.prev && <span className="absolute top-0.5 right-0.5 w-1.5 h-1.5 rounded-full bg-indigo-400" />}
           </button>
           <button
-            onClick={() => setWeekOffset(0)}
+            onClick={() => {
+              setWeekOffset(0);
+              setSelectedDate(format(new Date(), 'yyyy-MM-dd'));
+            }}
             className={`text-sm font-medium transition-colors px-2 py-1 rounded-md ${
               weekOffset === 0
                 ? 'text-neutral-300'
@@ -459,7 +443,10 @@ function ScopedAssignments() {
             {format(weekStart, 'MMM d')} – {format(weekEnd, 'MMM d, yyyy')}
           </button>
           <button
-            onClick={() => setWeekOffset((w) => w + 1)}
+            onClick={() => {
+              setWeekOffset(w => w + 1);
+              setSelectedDate(date => format(addWeeks(parseISO(date), 1), 'yyyy-MM-dd'));
+            }}
             className="relative p-1.5 rounded-lg hover:bg-neutral-800 text-neutral-400 hover:text-neutral-200 transition-colors"
             aria-label="Next week"
           >
@@ -469,7 +456,7 @@ function ScopedAssignments() {
         </div>
 
         {/* ── Date Strip ── */}
-        <div className="flex gap-1 sm:gap-1.5">
+        <div className="grid grid-cols-4 min-[368px]:grid-cols-7 gap-1 sm:gap-1.5">
           {weekDates.map((date) => {
             const dateStr = format(date, 'yyyy-MM-dd');
             const dayAssignments = assignmentsByDate.get(dateStr) ?? [];
@@ -480,6 +467,8 @@ function ScopedAssignments() {
             return (
               <button
                 key={dateStr}
+                aria-pressed={isSelected}
+                aria-label={`${format(date, 'EEEE, MMMM d')}, ${count} workouts`}
                 onClick={() => setSelectedDate(dateStr)}
                 className={`flex-1 flex flex-col items-center py-2 sm:py-2.5 rounded-lg border transition-all ${
                   isSelected
@@ -579,6 +568,7 @@ function ScopedAssignments() {
         {/* Create Form Modal */}
         {canCreateAssignment && showCreateForm && (
           <CreateAssignmentForm
+            initialDate={viewMode === 'calendar' ? selectedDate : practiceDate}
             teamId={effectiveTeamId}
             userId={userId}
             orgId={orgId}
@@ -637,6 +627,7 @@ function AssignmentDetailCard({
   onDelete: (id: string) => void;
   onEnterResults: () => void;
 }) {
+  const { suffix } = practiceNavigation(useLocation().search);
   const zoneBg: Record<string, string> = {
     UT2: 'bg-green-900/30 text-green-400 border-green-800/40',
     UT1: 'bg-emerald-900/30 text-emerald-400 border-emerald-800/40',
@@ -717,7 +708,7 @@ function AssignmentDetailCard({
           Enter Results
         </button>
         <Link
-          to={`/team-management/assignments/${assignment.id}/results`}
+          to={`/team-management/assignments/${assignment.id}/results${suffix}`}
           className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-indigo-600/15 text-indigo-300 hover:bg-indigo-600/25 border border-indigo-700/30 transition-colors"
         >
           <BarChart3 className="w-3.5 h-3.5" />
@@ -748,6 +739,7 @@ function AssignmentDetailCard({
 // ─── Create Assignment Form (overlay) ───────────────────────────────────────
 
 function CreateAssignmentForm({
+  initialDate,
   teamId,
   userId,
   orgId,
@@ -763,13 +755,14 @@ function CreateAssignmentForm({
   orgId: string | null;
   athletes: CoachingAthlete[];
   squads: string[];
+  initialDate: string;
   templates: WorkoutTemplateListItem[];
   onFinished: () => Promise<void>;
   onCreate: (input: GroupAssignmentInput, athleteIds: string[]) => Promise<void>;
   onCancel: () => void;
 }) {
   const [templateId, setTemplateId] = useState('');
-  const [date, setDate] = useState(format(new Date(), 'yyyy-MM-dd'));
+  const [date, setDate] = useState(initialDate || format(new Date(), 'yyyy-MM-dd'));
   const [title, setTitle] = useState('');
   const [instructions, setInstructions] = useState('');
   const { teams, filterTeamId, teamName, filterTeamName, activeTeam } = useCoachingContext();
@@ -781,7 +774,7 @@ function CreateAssignmentForm({
   const [templateSearch, setTemplateSearch] = useState('');
   const [saveError, setSaveError] = useState('');
   const [repeatMode, setRepeatMode] = useState<'none' | 'daily' | 'weekdays' | 'weekly'>('none');
-  const [repeatUntil, setRepeatUntil] = useState(format(addDays(new Date(), 7), 'yyyy-MM-dd'));
+  const [repeatUntil, setRepeatUntil] = useState(() => format(addDays(parseISO(date), 7), 'yyyy-MM-dd'));
   const [orgAthletes, setOrgAthletes] = useState<CoachingAthlete[] | null>(null);
   const [rosterError, setRosterError] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -1648,6 +1641,9 @@ export function ResultsEntryModal({
 
   return (
     <EditorDialog title="Enter Results" size="full" standaloneControls
+      summary={<p className="text-sm font-medium text-content-secondary [overflow-wrap:anywhere]">
+        {assignment.org_id ? 'All teams' : teams.find(team => team.team_id === assignment.team_id)?.team_name ?? 'Team'} · {assignment.scheduled_date}
+      </p>}
       saving={isSaving || isAddingAthlete} disabled={isLoading || entries.length === 0}
       dirty={entries !== loadedEntries.current}
       onSave={handleSave} onCancel={onClose} submitLabel="Save Results">
@@ -1674,7 +1670,7 @@ export function ResultsEntryModal({
           ) : (
             <div className="space-y-0">
               {/* Column headers — desktop only */}
-              <div className="hidden md:flex items-end gap-2 pb-2 border-b border-neutral-800 text-xs font-medium text-neutral-500 uppercase">
+              <div className="hidden xl:flex items-end gap-2 pb-2 border-b border-neutral-800 text-xs font-medium text-neutral-500 uppercase">
                 <div className="w-6" />
                 <div className="w-36">Athlete</div>
                 <div className="w-16">Wt {isImperial ? 'lbs' : 'kg'}</div>
@@ -1706,7 +1702,7 @@ export function ResultsEntryModal({
               </div>
 
               {/* Mark all + Add athlete */}
-              <div className="py-1.5 flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3 [&_button]:min-h-11">
                 <button
                   onClick={markAllComplete}
                   className="text-xs text-indigo-400 hover:text-indigo-300 transition-colors"
@@ -1746,88 +1742,67 @@ export function ResultsEntryModal({
                 return (
                   <div
                     key={entry.athlete_id}
-                    className={`py-3 md:py-2 ${idx > 0 ? 'border-t border-neutral-800/50' : ''}`}
+                    className={`py-3 xl:py-2 [&_input:not([type=checkbox])]:min-h-11 [&_button]:min-h-11 [&_button]:min-w-11 ${idx > 0 ? 'border-t border-neutral-800/50' : ''}`}
                   >
-                    <div className="flex flex-wrap md:flex-nowrap items-center gap-2">
-                      {/* Checkbox */}
-                      <input
-                        type="checkbox"
-                        checked={entry.completed}
-                        onChange={(e) => updateEntry(idx, 'completed', e.target.checked)}
-                        disabled={false}
-                        className="accent-emerald-500 w-4 h-4"
-                        aria-label={`Mark ${athlete?.name ?? 'athlete'} complete`}
-                      />
-
-                      {/* Name */}
-                      <div className="min-w-0 flex-1 md:flex-none md:w-36 truncate">
-                        <span className={`text-sm font-medium md:font-normal ${entry.wasCompleted ? 'text-emerald-400/60' : 'text-neutral-200'}`}>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className="sticky top-0 z-10 flex min-h-11 w-full cursor-pointer items-center gap-2 bg-surface-page py-1 xl:static xl:w-44">
+                        <input
+                          type="checkbox"
+                          checked={entry.completed}
+                          onChange={(e) => updateEntry(idx, 'completed', e.target.checked)}
+                          className="accent-emerald-500 size-5 shrink-0"
+                          aria-label={`Mark ${athlete?.name ?? 'athlete'} complete`}
+                        />
+                        <span className="min-w-0 break-words text-sm font-semibold text-content-primary">
                           {athlete?.name ?? 'Unknown'}
+                          {athlete?.squad && <span className="ml-2 text-xs font-normal text-content-secondary">{athlete.squad}</span>}
                         </span>
-                        {athlete?.squad && (
-                          <span className="ml-2 md:ml-0 md:block text-[11px] text-neutral-500">{athlete.squad}</span>
-                        )}
-                      </div>
+                      </label>
 
                       {/* Weight */}
-                      <div className="flex items-center gap-2 w-full md:w-auto mt-1 md:mt-0 pl-6 md:pl-0">
-                        <div className="md:hidden text-[11px] text-neutral-500 uppercase w-10 shrink-0">Wt {isImperial ? 'lbs' : 'kg'}</div>
+                      <div className="grid w-full grid-cols-[4.5rem_minmax(0,1fr)] items-center gap-2 xl:flex xl:w-auto">
+                        <div className="text-xs text-content-secondary xl:hidden">Wt ({isImperial ? 'lb' : 'kg'})</div>
                         <input
                           type="number"
                           min="0"
                           step="0.1"
                           value={entry.weightInput}
                           onChange={(e) => updateEntry(idx, 'weightInput', e.target.value)}
-                          placeholder={isImperial ? 'lb' : 'kg'}
+                          aria-label="Weight" placeholder={isImperial ? 'lb' : 'kg'}
                           className="w-16 px-2 py-1.5 text-sm rounded bg-neutral-800 border border-neutral-700 text-neutral-200 placeholder-neutral-600 focus:outline-none focus:border-indigo-500"
                         />
                       </div>
 
                       {/* Single-piece entry */}
                       {!isInterval && (
-                        <div className="flex flex-wrap md:flex-nowrap items-center gap-2 w-full md:w-auto mt-1 md:mt-0 md:pl-0">
-                          <div className="md:hidden text-[11px] text-neutral-500 uppercase w-10 shrink-0">{primaryLabel}</div>
+                        <div className="grid w-full grid-cols-[4.5rem_minmax(0,1fr)_auto] items-center gap-2 sm:flex sm:flex-wrap xl:w-auto">
+                          <div className="text-xs text-content-secondary xl:hidden">{primaryLabel}</div>
                           {entry.primaryDnf ? (
-                            <button
-                              type="button"
-                              onClick={() => togglePrimaryDnf(idx)}
-                              className="w-24 px-2 py-1.5 text-xs font-bold rounded bg-red-900/40 border border-red-700/50 text-red-400 hover:bg-red-900/60 transition-colors"
-                            >
-                              DNF
-                            </button>
+                            <span className="text-sm font-semibold text-content-primary">DNF</span>
                           ) : (
                             <input
                               type="text"
                               value={entry.primary}
                               onChange={(e) => updateEntry(idx, 'primary', e.target.value)}
-                              placeholder={primaryPlaceholder}
-                              className="w-24 px-2 py-1.5 text-sm rounded bg-neutral-800 border border-neutral-700 text-neutral-200 placeholder-neutral-600 focus:outline-none focus:border-indigo-500"
+                              aria-label={primaryLabel} placeholder={primaryPlaceholder}
+                              className="min-w-0 w-full sm:w-24 px-2 py-1.5 text-sm rounded bg-neutral-800 border border-neutral-700 text-neutral-200 placeholder-neutral-600 focus:outline-none focus:border-indigo-500"
                             />
                           )}
-                          <button
-                            type="button"
-                            onClick={() => togglePrimaryDnf(idx)}
-                            title={entry.primaryDnf ? 'Clear DNF' : 'Mark DNF'}
-                            className={`text-[11px] font-bold px-1.5 py-1 rounded border transition-colors ${
-                              entry.primaryDnf
-                                ? 'bg-red-900/20 border-red-700/40 text-red-500 hover:bg-neutral-800'
-                                : 'bg-neutral-800 border-neutral-700 text-neutral-600 hover:text-red-400 hover:border-red-700/40'
-                            }`}
-                          >
-                            DNF
-                          </button>
-                          <div className="basis-full md:hidden" />
-                          <div className="md:hidden text-[11px] text-neutral-500 uppercase w-10 shrink-0">SPM</div>
+                          <Button variant={entry.primaryDnf ? 'danger' : 'secondary'} type="button" size="sm"
+                            aria-pressed={entry.primaryDnf} onClick={() => togglePrimaryDnf(idx)}>
+                            {entry.primaryDnf ? 'Clear DNF' : 'DNF'}
+                          </Button>
+                          <div className="text-xs text-content-secondary xl:hidden">Rate (spm)</div>
                           <input
                             type="text"
                             value={entry.spm}
                             onChange={(e) => updateEntry(idx, 'spm', e.target.value)}
-                            placeholder="spm"
-                            className="w-16 px-2 py-1.5 text-sm rounded bg-neutral-800 border border-neutral-700 text-neutral-200 placeholder-neutral-600 focus:outline-none focus:border-indigo-500"
+                            aria-label="Stroke rate" placeholder="spm"
+                            className="min-w-0 w-full sm:w-16 px-2 py-1.5 text-sm rounded bg-neutral-800 border border-neutral-700 text-neutral-200 placeholder-neutral-600 focus:outline-none focus:border-indigo-500"
                           />
                           {!entry.primaryDnf && (
-                            <span className="w-20 text-sm text-neutral-500 italic">
-                              {getOverallSplit(entry)}
+                            <span className="col-span-full text-sm text-content-secondary">
+                              {getOverallSplit(entry) && <>Split · {getOverallSplit(entry)}</>}
                             </span>
                           )}
                         </div>
@@ -1835,62 +1810,44 @@ export function ResultsEntryModal({
 
                       {/* Interval entry */}
                       {isInterval && (
-                        <div className="flex flex-wrap md:flex-nowrap items-center gap-2 w-full md:w-auto mt-1 md:mt-0 pl-6 md:pl-0">
+                        <div className="grid w-full grid-cols-1 items-end gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:flex xl:w-auto xl:flex-wrap">
                           {entry.reps.map((repVal, repIdx) => {
                             const repHeaderLabel = shape.type === 'variable_interval' && shape.variableReps
                               ? shape.variableReps[repIdx]?.label ?? `R${repIdx + 1}`
                               : `R${repIdx + 1}`;
                             const isDnf = entry.repDnf[repIdx];
                             return (
-                              <div key={repIdx} className="w-20">
-                                <div className="md:hidden text-[11px] text-neutral-500 uppercase mb-0.5">{repHeaderLabel}</div>
-                                {isDnf ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => toggleRepDnf(idx, repIdx)}
-                                    title="Clear DNF"
-                                    className="w-full px-1.5 py-1.5 text-[11px] font-bold rounded bg-red-900/40 border border-red-700/50 text-red-400 hover:bg-neutral-800 transition-colors"
-                                  >
-                                    DNF
-                                  </button>
-                                ) : (
+                              <div key={repIdx} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 sm:flex sm:flex-col sm:items-stretch xl:w-28">
+                                <div className="col-span-full text-xs font-medium text-content-secondary xl:hidden">{repHeaderLabel}</div>
+                                {isDnf ? <span className="text-sm text-content-primary">DNF</span> : (
                                   <div className="relative">
                                     <input
                                       type="text"
                                       value={repVal}
                                       onChange={(e) => updateRep(idx, repIdx, e.target.value)}
-                                      placeholder={getRepInputPlaceholder(repIdx)}
+                                      aria-label={repHeaderLabel} placeholder={getRepInputPlaceholder(repIdx)}
                                       className="w-full px-1.5 py-1.5 text-xs rounded bg-neutral-800 border border-neutral-700 text-neutral-200 placeholder-neutral-600 focus:outline-none focus:border-indigo-500"
                                     />
                                   </div>
                                 )}
+                                <Button type="button" size="sm" variant={isDnf ? 'danger' : 'secondary'}
+                                  aria-pressed={isDnf} aria-label={`${isDnf ? 'Clear' : 'Mark'} DNF for ${repHeaderLabel}`}
+                                  onClick={() => toggleRepDnf(idx, repIdx)}>
+                                  {isDnf ? 'Clear DNF' : 'DNF'}
+                                </Button>
                                 {!isDnf && getRepSplit(entry, repIdx) && (
-                                  <div className="text-[11px] text-neutral-500 italic text-center mt-0.5">
-                                    {getRepSplit(entry, repIdx)}
-                                  </div>
+                                  <div className="col-span-full text-xs text-content-secondary">Split · {getRepSplit(entry, repIdx)}</div>
                                 )}
-                                <button
-                                  type="button"
-                                  onClick={() => toggleRepDnf(idx, repIdx)}
-                                  title={isDnf ? 'Clear DNF' : 'Mark this rep DNF'}
-                                  className={`mt-0.5 w-full text-[11px] font-bold rounded transition-colors ${
-                                    isDnf
-                                      ? 'text-red-500/60 hover:text-neutral-500'
-                                      : 'text-neutral-700 hover:text-red-400'
-                                  }`}
-                                >
-                                  {isDnf ? '✕ clear' : 'DNF'}
-                                </button>
                               </div>
                             );
                           })}
                           <div>
-                            <div className="md:hidden text-[11px] text-neutral-500 uppercase mb-0.5">SPM</div>
+                            <div className="xl:hidden text-[11px] text-neutral-500 uppercase mb-0.5">SPM</div>
                             <input
                               type="text"
                               value={entry.spm}
                               onChange={(e) => updateEntry(idx, 'spm', e.target.value)}
-                              placeholder="spm"
+                              aria-label="Stroke rate" placeholder="spm"
                               className="w-16 px-1.5 py-1.5 text-xs rounded bg-neutral-800 border border-neutral-700 text-neutral-200 placeholder-neutral-600 focus:outline-none focus:border-indigo-500"
                             />
                           </div>
@@ -1903,7 +1860,7 @@ export function ResultsEntryModal({
                       {/* Test toggle */}
                       <button
                         type="button"
-                        title={entry.isTest ? 'Unmark as test' : 'Mark as test / baseline'}
+                        aria-pressed={entry.isTest} title={entry.isTest ? 'Unmark as test' : 'Mark as test / baseline'}
                         onClick={() => {
                           setEntries(prev => {
                             const next = [...prev];
@@ -1911,13 +1868,13 @@ export function ResultsEntryModal({
                             return next;
                           });
                         }}
-                        className={`w-10 flex items-center justify-center p-1.5 rounded-md transition-colors ${
+                        className={`flex items-center justify-center gap-2 p-1.5 rounded-md transition-colors ${
                           entry.isTest
                             ? 'bg-indigo-500/20 text-indigo-400 hover:bg-indigo-500/30'
                             : 'text-neutral-600 hover:text-neutral-400 hover:bg-neutral-700/50'
                         }`}
                       >
-                        <Timer className="w-4 h-4" />
+                        <Timer className="w-4 h-4" /><span className="text-xs text-content-secondary xl:hidden">Test score</span>
                       </button>
                     </div>
                   </div>
@@ -1951,6 +1908,7 @@ function AssignmentListView({
   orgId?: string | null;
   filterTeamId?: string | null;
 }) {
+  const { suffix } = practiceNavigation(useLocation().search);
   // Build set of non-coxswain athlete IDs for filtering compliance
   const ergAthleteIds = useMemo(() => {
     const allErg = orgId && ergOrgAthletes.length > 0 ? ergOrgAthletes : ergAthletes;
@@ -2005,7 +1963,25 @@ function AssignmentListView({
   }
 
   return (
-    <div className="overflow-x-auto rounded-xl border border-neutral-800 bg-neutral-900" aria-label="Assignment compliance table; scroll horizontally for additional athletes">
+    <>
+      <ul className="divide-y divide-border rounded-xl border border-border bg-surface-card lg:hidden">
+        {visibleAssignments.map(assignment => {
+          const stats = completionByAssignment.get(assignment.id);
+          const title = assignment.title || assignment.template_name || 'Workout';
+          return (
+            <li key={assignment.id} className="space-y-2 p-3">
+              <h3 className="font-semibold text-content-primary [overflow-wrap:anywhere]">{title}</h3>
+              <p className="text-sm text-content-secondary">{fmtDate(assignment.scheduled_date)} · {assignment.org_id ? 'All teams' : teamName || 'Team'}</p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-sm text-content-secondary">{stats ? `${stats.completed} of ${stats.total} complete` : 'No results yet'}</span>
+                <Link className="action-coaching inline-flex min-h-11 items-center rounded-lg px-4 text-sm font-medium"
+                  aria-label={`Results for ${title}`} to={`/team-management/assignments/${assignment.id}/results${suffix}`}>Results</Link>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    <div className="hidden lg:block overflow-x-auto rounded-xl border border-neutral-800 bg-neutral-900" aria-label="Assignment compliance table; scroll horizontally for additional athletes">
       <table className="w-full text-sm">
         <thead>
           <tr className="text-neutral-500 border-b border-neutral-800 bg-neutral-900/50">
@@ -2063,7 +2039,7 @@ function AssignmentListView({
                 </td>
                 <td className="py-3 px-4 text-right">
                   <Link
-                    to={`/team-management/assignments/${a.id}/results`}
+                    to={`/team-management/assignments/${a.id}/results${suffix}`}
                     className="text-indigo-400 hover:text-indigo-300 text-xs font-medium transition-colors"
                   >
                     View Results →
@@ -2075,6 +2051,7 @@ function AssignmentListView({
         </tbody>
       </table>
     </div>
+    </>
   );
 }
 
@@ -2089,6 +2066,7 @@ function ComplianceGrid({
   athletes: CoachingAthlete[];
   cells: ComplianceCell[];
 }) {
+  const { suffix } = practiceNavigation(useLocation().search);
   // Build lookup: `${athlete_id}:${group_assignment_id}` → cell
   const cellMap = new Map<string, ComplianceCell>();
   for (const c of cells) {
@@ -2137,7 +2115,7 @@ function ComplianceGrid({
                 className="px-2 py-2 text-center border-b border-neutral-800 min-w-[80px]"
               >
                 <Link
-                  to={`/team-management/assignments/${a.id}/results`}
+                  to={`/team-management/assignments/${a.id}/results${suffix}`}
                   className="text-xs font-medium text-neutral-400 hover:text-indigo-400 transition-colors block"
                   title={`${a.title || a.template_name || 'Workout'} — ${format(parseISO(a.scheduled_date), 'EEE d')}`}
                 >

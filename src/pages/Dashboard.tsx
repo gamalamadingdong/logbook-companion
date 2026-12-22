@@ -226,7 +226,17 @@ export const Dashboard: React.FC = () => {
         return <DashboardSkeleton />;
     }
 
-    if (showConnectSplash) {
+    const recommendations = user && userProfile?.preferences?.show_recommended_workouts !== false && (
+          <TrainingSuggestionsWidget
+              recentWorkouts={recentWorkouts}
+              userGoals={userGoals}
+              userProfile={userProfile}
+              trainingBlockRecommendation={trainingBlockDailyRecommendation}
+              suppressGenericRecommendation={trainingBlockLoading}
+          />
+    );
+
+    if (showConnectSplash && !isTrainingBlockActive) {
         return (
             <div className="flex min-h-screen flex-col items-center justify-center bg-neutral-950 p-4 text-white sm:p-8">
                 <div className="max-w-md text-center space-y-8">
@@ -238,7 +248,7 @@ export const Dashboard: React.FC = () => {
 
                     <h1 className="text-3xl font-bold">Welcome, {user?.email?.split('@')[0]}!</h1>
                     <p className="text-neutral-400">
-                        Connect your Concept2 Logbook or start your LC training record with a manually entered workout.
+                        Start by logging a workout or connecting your Concept2 Logbook.
                     </p>
 
                     <button
@@ -250,10 +260,11 @@ export const Dashboard: React.FC = () => {
                     </button>
 
                     <Link to="/completed-workout/new" className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-border bg-surface-card px-4 text-sm font-medium text-content-primary hover:bg-surface-elevated">
-                        <Plus size={18} aria-hidden="true" /> Add completed workout
+                        <Plus size={18} aria-hidden="true" /> Log a workout
                     </Link>
 
-                    <button onClick={() => logout()} className="text-neutral-500 hover:text-white text-sm">
+                    <Link to="/library" className="inline-flex min-h-11 items-center justify-center underline">Browse workouts</Link>
+                        <button onClick={() => logout()} className="text-neutral-500 hover:text-white text-sm">
                         Sign Out
                     </button>
                 </div>
@@ -264,22 +275,58 @@ export const Dashboard: React.FC = () => {
     return (
         <div className="min-h-screen bg-neutral-900 p-4 text-white sm:p-8">
             <div className="max-w-6xl mx-auto">
-                <section className="space-y-5 mt-6 sm:space-y-8">
-                    {!isGuest && <div className="flex items-center justify-between gap-3">
-                        <div className="min-w-0">
-                            <h1 className="text-2xl font-semibold text-content-primary">Your training log</h1>
-                            <p className="mt-1 text-sm text-content-secondary">Capture what you did, with or without a connected device.</p>
+                <section className="space-y-4 sm:space-y-6">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <h1 className="text-2xl font-semibold text-content-primary">{isGuest ? 'Demo training log' : 'Your training log'}</h1>
+                        {!isGuest && <Link to="/completed-workout/new" className="action-primary inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold">
+                            <Plus size={18} aria-hidden="true" /> Log a workout
+                        </Link>}
+                    </div>
+                    {trainingBlockDailyRecommendation && recommendations}
+                    {!trainingBlockLoading && !isTrainingBlockActive && (
+                        <nav aria-label="Start training" className="flex flex-wrap gap-x-4 text-sm font-medium text-content-primary">
+                            <Link className="inline-flex min-h-11 items-center underline underline-offset-4" to="/library">Browse workouts</Link>
+                            <Link className="inline-flex min-h-11 items-center underline underline-offset-4" to="/pm5">Connect PM5</Link>
+                            <Link className="inline-flex min-h-11 items-center underline underline-offset-4" to="/training-block">Training block</Link>
+                        </nav>
+                    )}
+                    {isTrainingBlockActive && (
+                        <div className="bg-neutral-800/50 border border-neutral-700/50 rounded-2xl p-5">
+                            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+                                <div className="min-w-0">
+                                    <div className="flex items-center gap-2 text-neutral-400 text-sm mb-2">
+                                        <CalendarCheck size={18} className={isTrainingBlockActive ? 'text-emerald-400' : 'text-neutral-500'} />
+                                        <span>Training block</span>
+                                        <span className={`text-xs px-2 py-0.5 rounded-full border ${isTrainingBlockActive ? 'border-emerald-500/30 text-emerald-300 bg-emerald-950/20' : 'border-neutral-700 text-neutral-400 bg-neutral-900/60'}`}>
+                                            {isTrainingBlockActive ? 'Active' : 'Preview'}
+                                        </span>
+                                    </div>
+                                    {trainingBlockLoading ? (
+                                        <p className="text-sm text-neutral-400">Loading active training block...</p>
+                                    ) : trainingBlockDay ? (
+                                        <div>
+                                            <p className="text-xl font-semibold text-white">
+                                                Week {trainingBlockDay.week_number} · {formatTrainingBlockWeekRange(trainingBlockWeekDays)}
+                                            </p>
+                                            <p className="text-sm text-neutral-400 mt-1">
+                                                {trainingBlockWeekSummary
+                                                    ? `${trainingBlockCoverage}% coverage · ${trainingBlockWeekSummary.key_session_credits.earned}/${trainingBlockWeekSummary.key_session_credits.possible} key sessions`
+                                                    : 'No current week summary yet'}
+                                            </p>
+                                        </div>
+                                    ) : (
+                                        <p className="text-sm text-neutral-400">No active training block.</p>
+                                    )}
+                                </div>
+                                <Link
+                                    to="/training-block"
+                                    className="inline-flex items-center justify-center px-4 py-2 rounded-lg border border-neutral-700 text-sm text-neutral-200 hover:border-neutral-500 hover:text-white transition-colors"
+                                >
+                                    Open block
+                                </Link>
+                            </div>
                         </div>
-                        <Link
-                            to="/completed-workout/new"
-                            aria-label="Add completed workout"
-                            title="Add completed workout"
-                            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border text-content-secondary transition-colors hover:bg-surface-secondary hover:text-content-primary sm:h-auto sm:w-auto sm:gap-2 sm:rounded-lg sm:px-4 sm:py-2.5"
-                        >
-                            <Plus size={18} aria-hidden="true" />
-                            <span className="hidden sm:inline text-sm font-medium">Add workout</span>
-                        </Link>
-                    </div>}
+                    )}
                     {/* Disconnected Alert (Partial State) */}
                     {!legacyConcept2Enabled && !isGuest && (
                         <div className="rounded-2xl border border-emerald-900 bg-emerald-950/30 p-4 mb-4">
@@ -349,41 +396,7 @@ export const Dashboard: React.FC = () => {
                         <WeeklyVolumeSparkline workouts={statsHistory} />
                     </div>
 
-                    <div className="bg-neutral-800/50 border border-neutral-700/50 rounded-2xl p-5">
-                        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-                            <div className="min-w-0">
-                                <div className="flex items-center gap-2 text-neutral-400 text-sm mb-2">
-                                    <CalendarCheck size={18} className={isTrainingBlockActive ? 'text-emerald-400' : 'text-neutral-500'} />
-                                    <span>Training block</span>
-                                    <span className={`text-xs px-2 py-0.5 rounded-full border ${isTrainingBlockActive ? 'border-emerald-500/30 text-emerald-300 bg-emerald-950/20' : 'border-neutral-700 text-neutral-400 bg-neutral-900/60'}`}>
-                                        {isTrainingBlockActive ? 'Active' : 'Preview'}
-                                    </span>
-                                </div>
-                                {trainingBlockLoading ? (
-                                    <p className="text-sm text-neutral-400">Loading active training block...</p>
-                                ) : trainingBlockDay ? (
-                                    <div>
-                                        <p className="text-xl font-semibold text-white">
-                                            Week {trainingBlockDay.week_number} · {formatTrainingBlockWeekRange(trainingBlockWeekDays)}
-                                        </p>
-                                        <p className="text-sm text-neutral-400 mt-1">
-                                            {trainingBlockWeekSummary
-                                                ? `${trainingBlockCoverage}% coverage · ${trainingBlockWeekSummary.key_session_credits.earned}/${trainingBlockWeekSummary.key_session_credits.possible} key sessions`
-                                                : 'No current week summary yet'}
-                                        </p>
-                                    </div>
-                                ) : (
-                                    <p className="text-sm text-neutral-400">No active training block.</p>
-                                )}
-                            </div>
-                            <Link
-                                to="/training-block"
-                                className="inline-flex items-center justify-center px-4 py-2 rounded-lg border border-neutral-700 text-sm text-neutral-200 hover:border-neutral-500 hover:text-white transition-colors"
-                            >
-                                Open block
-                            </Link>
-                        </div>
-                    </div>
+
 
                     {/* Week at a Glance */}
                     <div className="mb-8">
@@ -415,16 +428,7 @@ export const Dashboard: React.FC = () => {
                                     ] : undefined}
                                 />
                             )}
-                            {/* Check preference, default to true */}
-                            {userProfile?.preferences?.show_recommended_workouts !== false && (
-                                <TrainingSuggestionsWidget
-                                    recentWorkouts={recentWorkouts}
-                                    userGoals={userGoals}
-                                    userProfile={userProfile}
-                                    trainingBlockRecommendation={trainingBlockDailyRecommendation}
-                                    suppressGenericRecommendation={trainingBlockLoading}
-                                />
-                            )}
+                            {!trainingBlockDailyRecommendation && recommendations}
                         </>
                     )}
 

@@ -35,21 +35,22 @@
   --color-border-subtle: rgba(38, 38, 38, 0.5);   /* neutral-800/50 */
 
   /* Accent — primary (emerald) */
-  --color-accent-primary: theme('colors.emerald.600');
-  --color-accent-primary-hover: theme('colors.emerald.500');
+  --color-accent-primary: #047857;
+  --color-action-foreground: #fff;
+  --color-accent-primary-hover: #065f46;
   --color-accent-primary-text: #56DEB0;
   --color-brand-action-text: #202927;
   --color-accent-primary-surface: rgba(5, 150, 105, 0.15); /* emerald-600/15 */
 
   /* Accent — coaching (indigo) */
   --color-accent-coaching: theme('colors.indigo.600');
-  --color-accent-coaching-hover: theme('colors.indigo.500');
+  --color-accent-coaching-hover: theme('colors.indigo.700');
   --color-accent-coaching-text: theme('colors.indigo.400');
   --color-accent-coaching-surface: rgba(79, 70, 229, 0.15);
 
   /* Accent — danger (red) */
   --color-accent-danger: theme('colors.red.600');
-  --color-accent-danger-hover: theme('colors.red.500');
+  --color-accent-danger-hover: theme('colors.red.700');
   --color-accent-danger-text: theme('colors.red.400');
 
   /* Focus ring */
@@ -101,6 +102,48 @@ body {
 
 html.dark body {
   @apply bg-neutral-950 text-neutral-50;
+}
+
+.action-primary, :is(a, button, label).bg-emerald-600.text-white {
+  --action-fill: var(--color-accent-primary);
+  --action-hover: var(--color-accent-primary-hover);
+  --action-pressed: theme('colors.emerald.800');
+}
+.action-coaching, :is(a, button, label).bg-indigo-600.text-white {
+  --action-fill: var(--color-accent-coaching);
+  --action-hover: var(--color-accent-coaching-hover);
+  --action-pressed: theme('colors.indigo.800');
+}
+.action-danger, :is(a, button, label).bg-red-600.text-white {
+  --action-fill: var(--color-accent-danger);
+  --action-hover: var(--color-accent-danger-hover);
+  --action-pressed: theme('colors.red.800');
+}
+
+:is(a, button, label):is(.action-primary, .action-coaching, .action-danger, .bg-emerald-600.text-white, .bg-indigo-600.text-white, .bg-red-600.text-white) {
+  background-color: var(--action-fill);
+  color: var(--color-action-foreground);
+  &:hover { background-color: var(--action-hover); }
+  &:active { background-color: var(--action-pressed); }
+}
+
+:is(a, button, select, summary, [role="button"]):focus-visible {
+  outline: 2px solid var(--color-accent-primary-text);
+  outline-offset: 2px;
+}
+
+@media (any-pointer: coarse), (max-width: 767px) {
+  .touch-action {
+    min-height: 2.75rem;
+    min-width: 2.75rem;
+  }
+}
+
+.workout-list { container-type: inline-size; }
+.workout-table { display: none; }
+@container (min-width: 47.5rem) {
+  .workout-cards { display: none; }
+  .workout-table { display: block; }
 }
 
 .brand-action {
@@ -245,7 +288,7 @@ html.dark body {
 
   /* ── Neutral Text ───────────────────────────────────────────────── */
 
-  html.light .text-white,
+  html.light .text-white:where(:not(.bg-emerald-600, .bg-indigo-600, .bg-red-600, .bg-blue-600, .bg-accent-primary, .bg-accent-coaching, .bg-accent-danger)),
   html.light .text-neutral-50 {
     @apply text-neutral-900;
   }

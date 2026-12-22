@@ -16,6 +16,7 @@ interface QuickScoreModalProps {
   /** Completion records where this athlete is missing */
   missingCompletions: AssignmentCompletion[];
   teamId: string;
+  practiceDate?: string;
   coachUserId: string;
   onClose: () => void;
   onComplete: () => void;
@@ -29,6 +30,7 @@ export function QuickScoreModal({
   athlete,
   missingCompletions,
   teamId,
+  practiceDate,
   coachUserId,
   onClose,
   onComplete,
@@ -92,7 +94,7 @@ export function QuickScoreModal({
       } else {
         savedScore = await createErgScore(teamId, coachUserId, {
           athlete_id: athlete.id,
-          date: new Date().toISOString().slice(0, 10),
+          date: practiceDate ?? new Date().toISOString().slice(0, 10),
           distance: distanceNum,
           time_seconds: totalSeconds,
           split_500m: split500m,
@@ -135,7 +137,7 @@ export function QuickScoreModal({
         <div className="flex items-center justify-between mb-5">
           <div>
             <h2 className="text-lg font-bold text-white">Quick Score</h2>
-            <p className="text-sm text-neutral-400">{athlete.name}</p>
+            <p className="text-sm text-neutral-400">{athlete.name}{practiceDate && ` · ${practiceDate}`}</p>
           </div>
           <button
             onClick={onClose}

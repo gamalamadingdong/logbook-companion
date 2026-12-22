@@ -303,7 +303,8 @@ export function CompletedWorkoutEntry() {
     if (!user || saving || (id && editLock !== 'none')) return;
     if (rwnInput.trim() !== form.plannedRwn.trim()) {
       setRwnError('Set up intervals to apply this RWN before saving, or restore the saved plan.');
-      document.getElementById('manual-entry-rwn')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      setShowPlan(true);
+      window.requestAnimationFrame(() => document.getElementById('manual-entry-rwn')?.focus());
       return;
     }
     const normalized = normalizeCompletedWorkoutDraft(formToDraft(form, original), { requireConcept2IntervalTypes: true });
@@ -311,11 +312,16 @@ export function CompletedWorkoutEntry() {
       setErrors(normalized.errors);
       const hasSegmentError = Object.keys(normalized.errors).some((field) => field.startsWith('segments.'));
       if (hasSegmentError || normalized.errors.segments || normalized.errors.detailCoverage) setShowSegments(true);
-      if (hasSegmentError) {
-        window.requestAnimationFrame(() => document.querySelector('[data-segment-error]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
-      } else {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-      }
+      const formElement = event.currentTarget;
+      window.requestAnimationFrame(() => {
+        const field = formElement.querySelector<HTMLElement>(
+          'input[aria-invalid="true"]:not([readonly]), select[aria-invalid="true"], textarea[aria-invalid="true"], [data-segment-error] input:not([readonly])'
+        ) ?? formElement.querySelector<HTMLElement>('[role="alert"]');
+        if (!field) return;
+        if (field.tabIndex < 0) field.tabIndex = -1;
+        field.focus({ preventScroll: true });
+        field.scrollIntoView({ block: 'center' });
+      });
       return;
     }
     setSaving(true);
@@ -344,7 +350,7 @@ export function CompletedWorkoutEntry() {
         <Breadcrumb items={[{ label: 'Log Dashboard', to: '/' }, { label: id ? 'Edit completed workout' : 'Add completed workout' }]} />
         <div>
           <h1 className="text-2xl font-semibold text-content-primary sm:text-3xl">{id ? 'Edit completed workout' : 'Add completed workout'}</h1>
-          <p className="mt-1 text-sm text-content-secondary">Log what you actually did. Save it in LC first; sharing it elsewhere is a separate choice.</p>
+          <p className="mt-1 text-sm text-content-secondary">Save to your log. You can publish to Concept2 separately.</p>
         </div>
 
         {isGuest || !user ? (
@@ -358,7 +364,7 @@ export function CompletedWorkoutEntry() {
             <CardHeader title="This result is read-only" />
             <p className="text-sm text-content-secondary" role="status">{editLock === 'unavailable'
               ? 'Could not check this workout’s Concept2 publication status. Reload to try again before editing.'
-              : 'This result has a Concept2 development publication. Keep the saved LC result aligned with the published snapshot; a revision flow is needed for corrections.'}</p>
+              : 'This result has a Concept2 development publication. Keep the saved result aligned with the published snapshot.'}</p>
             <Link to={`/completed-workout/${id}`} className="mt-3 inline-flex min-h-11 items-center text-sm font-medium text-accent-primary underline">Back to workout</Link>
           </Card>
         ) : (
@@ -368,7 +374,7 @@ export function CompletedWorkoutEntry() {
               <p className="rounded-lg border border-accent-danger bg-surface-card p-3 text-sm text-accent-danger" role="alert">Check the highlighted values before saving.</p>
             )}
 
-            <Card className="order-1 max-w-3xl">
+            <Card className="max-w-3xl">
               <CardHeader title="What did you do?" subtitle="Choose the activity first. Equipment is optional." />
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                 {activities.map(({ value, label, icon: Icon }) => (
@@ -385,6 +391,44 @@ export function CompletedWorkoutEntry() {
               </div>
               {errors.activity && <p className="mt-2 text-sm text-accent-danger">{errors.activity}</p>}
               {form.activity === 'other' && <div className="mt-4"><Input label="Activity name" value={form.activityName} onChange={(event) => update({ activityName: event.target.value })} error={errors.activityName} placeholder="Hike, strength session, swim…" className="min-h-11" /></div>}
+            </Card>
+
+            <Card className="max-w-3xl">
+              <CardHeader title="Your result" subtitle="Enter a distance or time. You can save a time-only workout." />
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <div className="flex items-end gap-2">
+                    <div className="min-w-0 flex-1"><Input id="manual-distance" label={`Distance (${form.distanceUnit})`} inputMode="decimal" value={fullDetail ? hasAllWorkDistances && measuredDistance ? String(measuredDistance / (form.distanceUnit === 'km' ? 1000 : 1)) : '' : form.distance} readOnly={fullDetail} onChange={(event) => update({ distance: event.target.value })} error={errors['summary.distanceMeters'] ?? (!fullDetail ? errors.summary : undefined)} className="min-h-11" /></div>
+                    <Select aria-label="Distance unit" value={form.distanceUnit} onChange={(event) => {
+                      const next = event.target.value as DistanceUnit;
+                      const factor = next === 'km' ? 1 / 1000 : 1000;
+                      update({ distanceUnit: next, distance: form.distance ? String(Number(form.distance) * factor) : '', segments: form.segments.map((segment) => ({ ...segment, distance: segment.distance ? String(Number(segment.distance) * factor) : '' })) });
+                    }} className="min-h-11 w-20"><option value="m">m</option><option value="km">km</option></Select>
+                  </div>
+                </div>
+                <Input label="Time" inputMode="decimal" value={fullDetail ? hasAllSegmentTimes && measuredDuration ? displayTime(measuredDuration) : '' : form.duration} readOnly={fullDetail} onChange={(event) => update({ duration: event.target.value })} placeholder="20:10 or 1:02:03" hint={fullDetail ? "Calculated when every work and rest row has a time." : "For intervals, include rest if this is the full elapsed time."} error={errors['summary.durationSeconds']} className="min-h-11" />
+                <Input label={`Finished at · ${Intl.DateTimeFormat().resolvedOptions().timeZone || 'local time'}`} type="datetime-local" value={form.finishedLocal} onChange={(event) => update({ finishedLocal: event.target.value })} error={errors.completedAt} className="min-h-11" />
+                <Select label="Completion" value={form.status} onChange={(event) => update({ status: event.target.value as EntryForm['status'] })} className="min-h-11">
+                  <option value="completed">Completed</option>
+                  <option value="stopped_early">Stopped early</option>
+                </Select>
+                {fullDetail && <p className="text-xs text-content-muted sm:col-span-2">Session totals appear when the relevant rows have measurements. Blank values stay unknown. To enter a separate session total, choose partial detail.</p>}
+              </div>
+              {fullDetail && errors.summary && <p id="summary-error" className="mt-3 text-sm text-accent-danger" role="alert">{errors.summary}</p>}
+              <details className="mt-4 border-t border-border-subtle pt-4" open={Object.keys(errors).some((field) => ['summary.calories', 'summary.watts', 'summary.heartRate', 'summary.strokeRate', 'summary.perceivedExertion'].includes(field)) || undefined}>
+                <summary className="cursor-pointer text-sm font-medium text-content-secondary">More measurements and notes</summary>
+                <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <Input label="Calories" inputMode="numeric" value={fullDetail ? hasAllWorkCalories && segmentTotals.work.calories ? String(segmentTotals.work.calories) : '' : form.calories} readOnly={fullDetail} onChange={(event) => update({ calories: event.target.value })} error={errors['summary.calories']} className="min-h-11" />
+                  {form.activity !== 'run' && <Input label="Average watts" inputMode="numeric" value={form.watts} onChange={(event) => update({ watts: event.target.value })} error={errors['summary.watts']} className="min-h-11" />}
+                  <Input label="Average heart rate" inputMode="numeric" value={form.heartRate} onChange={(event) => update({ heartRate: event.target.value })} error={errors['summary.heartRate']} className="min-h-11" />
+                  {(form.activity === 'indoor_row' || form.activity === 'ski_erg') && <Input label="Average stroke rate" inputMode="numeric" value={form.strokeRate} onChange={(event) => update({ strokeRate: event.target.value })} error={errors['summary.strokeRate']} className="min-h-11" />}
+                  <Select label="Effort (optional)" error={errors['summary.perceivedExertion']} value={form.perceivedExertion} onChange={(event) => update({ perceivedExertion: event.target.value })} className="min-h-11"><option value="">Not entered</option>{Array.from({ length: 10 }, (_, index) => <option key={index + 1} value={index + 1}>{index + 1} / 10</option>)}</Select>
+                  <div className="sm:col-span-2">
+                    <label htmlFor="completed-notes" className="mb-1 block text-xs font-medium text-content-muted">Notes</label>
+                    <textarea id="completed-notes" rows={3} value={form.notes} onChange={(event) => update({ notes: event.target.value })} className="w-full rounded-lg border border-border bg-surface-secondary p-3 text-sm text-content-primary focus:outline-none focus:ring-2 focus:ring-focus" placeholder="How did it feel?" />
+                  </div>
+                </div>
+              </details>
               {form.activity !== 'run' && form.activity !== 'other' && (
                 <div className="mt-4 space-y-3 border-t border-border-subtle pt-4">
                   <Select label="Equipment (optional)" value={form.equipmentChoice} className="min-h-11" onChange={(event) => update({ equipmentChoice: event.target.value as EquipmentChoice })}>
@@ -393,20 +437,20 @@ export function CompletedWorkoutEntry() {
                     <option value="other">Another machine</option>
                   </Select>
                   {form.activity === 'indoor_row' && form.equipmentChoice === 'unspecified' && (
-                    <p className="text-xs text-content-muted">If you used a Concept2 RowErg and want the option to publish later, choose it here. Your result saves in LC either way.</p>
+                    <p className="text-xs text-content-muted">If you used a Concept2 RowErg and want the option to publish later, choose it here. Your result saves to your log either way.</p>
                   )}
                   {form.equipmentChoice === 'other' && <Input label="Machine name" value={form.equipmentName} onChange={(event) => update({ equipmentName: event.target.value })} error={errors.equipment} className="min-h-11" placeholder="Gym rower, home erg…" />}
                 </div>
               )}
             </Card>
 
-            <Card className="order-3 max-w-3xl md:order-2">
+            <Card className="max-w-3xl">
               <CardHeader
                 title="Start from a plan"
                 subtitle="Optional. Add a saved template or workout notation when you want interval targets."
-                action={<Button type="button" variant="ghost" className="min-h-11 md:hidden" aria-expanded={showPlan} onClick={() => setShowPlan((current) => !current)}>{showPlan ? 'Hide' : 'Add plan'}</Button>}
+                action={<Button type="button" variant="ghost" className="min-h-11" aria-expanded={showPlan} onClick={() => setShowPlan((current) => !current)}>{showPlan ? 'Hide' : 'Add plan'}</Button>}
               />
-              <div className={showPlan ? 'block' : 'hidden md:block'}>
+              <div className={showPlan ? 'block' : 'hidden'}>
               {form.plannedTemplate && <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface-secondary p-3 text-sm">
                 <span>Template: <span className="font-medium text-content-primary">{form.plannedTemplate.name}</span></span>
                 <Button type="button" variant="ghost" className="min-h-11" onClick={() => update({ plannedTemplate: null })}>Remove link</Button>
@@ -432,45 +476,7 @@ export function CompletedWorkoutEntry() {
               </div>
             </Card>
 
-            <Card className="order-2 max-w-3xl md:order-3">
-              <CardHeader title="Your result" subtitle="A quick entry only needs the measurements you know." />
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <Input label={`Finished at · ${Intl.DateTimeFormat().resolvedOptions().timeZone || 'local time'}`} type="datetime-local" value={form.finishedLocal} onChange={(event) => update({ finishedLocal: event.target.value })} error={errors.completedAt} className="min-h-11" />
-                <Select label="Completion" value={form.status} onChange={(event) => update({ status: event.target.value as EntryForm['status'] })} className="min-h-11">
-                  <option value="completed">Completed</option>
-                  <option value="stopped_early">Stopped early</option>
-                </Select>
-                <div>
-                  <div className="flex items-end gap-2">
-                    <div className="min-w-0 flex-1"><Input label={`Distance (${form.distanceUnit})`} inputMode="decimal" value={fullDetail ? hasAllWorkDistances && measuredDistance ? String(measuredDistance / (form.distanceUnit === 'km' ? 1000 : 1)) : '' : form.distance} readOnly={fullDetail} onChange={(event) => update({ distance: event.target.value })} error={errors['summary.distanceMeters']} className="min-h-11" /></div>
-                    <Select aria-label="Distance unit" value={form.distanceUnit} onChange={(event) => {
-                      const next = event.target.value as DistanceUnit;
-                      const factor = next === 'km' ? 1 / 1000 : 1000;
-                      update({ distanceUnit: next, distance: form.distance ? String(Number(form.distance) * factor) : '', segments: form.segments.map((segment) => ({ ...segment, distance: segment.distance ? String(Number(segment.distance) * factor) : '' })) });
-                    }} className="min-h-11 w-20"><option value="m">m</option><option value="km">km</option></Select>
-                  </div>
-                </div>
-                <Input label="Time" inputMode="decimal" value={fullDetail ? hasAllSegmentTimes && measuredDuration ? displayTime(measuredDuration) : '' : form.duration} readOnly={fullDetail} onChange={(event) => update({ duration: event.target.value })} placeholder="20:10 or 1:02:03" hint={fullDetail ? "Calculated when every work and rest row has a time." : "For intervals, include rest if this is the full elapsed time."} error={errors['summary.durationSeconds']} className="min-h-11" />
-                {fullDetail && <p className="text-xs text-content-muted sm:col-span-2">Session totals appear when the relevant rows have measurements. Blank values stay unknown. To enter a separate session total, choose partial detail.</p>}
-              </div>
-              {errors.summary && <p className="mt-3 text-sm text-accent-danger" role="alert">{errors.summary}</p>}
-              <details className="mt-4 border-t border-border-subtle pt-4" open={Object.keys(errors).some((field) => ['summary.calories', 'summary.watts', 'summary.heartRate', 'summary.strokeRate', 'summary.perceivedExertion'].includes(field)) || undefined}>
-                <summary className="cursor-pointer text-sm font-medium text-content-secondary">More measurements and notes</summary>
-                <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <Input label="Calories" inputMode="numeric" value={fullDetail ? hasAllWorkCalories && segmentTotals.work.calories ? String(segmentTotals.work.calories) : '' : form.calories} readOnly={fullDetail} onChange={(event) => update({ calories: event.target.value })} error={errors['summary.calories']} className="min-h-11" />
-                  {form.activity !== 'run' && <Input label="Average watts" inputMode="numeric" value={form.watts} onChange={(event) => update({ watts: event.target.value })} error={errors['summary.watts']} className="min-h-11" />}
-                  <Input label="Average heart rate" inputMode="numeric" value={form.heartRate} onChange={(event) => update({ heartRate: event.target.value })} error={errors['summary.heartRate']} className="min-h-11" />
-                  {(form.activity === 'indoor_row' || form.activity === 'ski_erg') && <Input label="Average stroke rate" inputMode="numeric" value={form.strokeRate} onChange={(event) => update({ strokeRate: event.target.value })} error={errors['summary.strokeRate']} className="min-h-11" />}
-                  <Select label="Effort (optional)" error={errors['summary.perceivedExertion']} value={form.perceivedExertion} onChange={(event) => update({ perceivedExertion: event.target.value })} className="min-h-11"><option value="">Not entered</option>{Array.from({ length: 10 }, (_, index) => <option key={index + 1} value={index + 1}>{index + 1} / 10</option>)}</Select>
-                  <div className="sm:col-span-2">
-                    <label htmlFor="completed-notes" className="mb-1 block text-xs font-medium text-content-muted">Notes</label>
-                    <textarea id="completed-notes" rows={3} value={form.notes} onChange={(event) => update({ notes: event.target.value })} className="w-full rounded-lg border border-border bg-surface-secondary p-3 text-sm text-content-primary focus:outline-none focus:ring-2 focus:ring-focus" placeholder="How did it feel?" />
-                  </div>
-                </div>
-              </details>
-            </Card>
-
-            <Card className="order-4">
+            <Card className="min-w-0">
               <CardHeader title="Intervals or splits" subtitle="Optional detail for repeats, variable work, warmups and rest. Choose each work interval type when you know it." action={form.segments.length ? <span className="text-xs text-content-muted">{form.segments.length} segments</span> : undefined} />
               {!showSegments ? (
                 <Button type="button" variant="secondary" className="min-h-11" icon={<Plus size={16} />} onClick={() => { if (!form.segments.length) update({ segments: [newSegmentForm()], detailCoverage: 'full' }); setShowSegments(true); }}>{form.segments.length ? `Show ${form.segments.length} intervals` : 'Add intervals or splits'}</Button>
@@ -505,7 +511,7 @@ export function CompletedWorkoutEntry() {
               )}
             </Card>
 
-            <div className="order-5 sticky bottom-[calc(4.25rem+env(safe-area-inset-bottom)+var(--monitor-offset,0px))] z-20 -mx-4 flex items-center justify-between gap-3 border-t border-border bg-surface-page/95 px-4 py-3 backdrop-blur md:bottom-0 md:mx-0 md:rounded-lg md:border">
+            <div className="sticky bottom-[calc(4.25rem+env(safe-area-inset-bottom)+var(--monitor-offset,0px))] z-20 -mx-4 flex items-center justify-between gap-3 border-t border-border bg-surface-page/95 px-4 py-3 backdrop-blur md:bottom-0 md:mx-0 md:rounded-lg md:border">
               <Link to={id ? `/completed-workout/${id}` : '/'} className="inline-flex min-h-11 items-center px-3 text-sm text-content-secondary hover:text-content-primary">Cancel</Link>
               <Button type="submit" loading={saving} className="min-h-11 min-w-36" icon={<Check size={16} />}>{id ? 'Save changes' : 'Save workout'}</Button>
             </div>

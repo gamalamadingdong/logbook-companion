@@ -411,7 +411,7 @@ export const RecentWorkouts: React.FC<RecentWorkoutsProps> = ({
     };
 
     return (
-        <div className="bg-neutral-900/40 border border-neutral-800 rounded-2xl p-6 md:p-8 backdrop-blur-sm">
+        <div className="workout-list bg-neutral-900/40 border border-neutral-800 rounded-2xl p-4 sm:p-6 xl:p-8 backdrop-blur-sm">
             <div className="flex justify-between items-end mb-6">
                 <div>
                     <h2 className="text-2xl font-bold text-white mb-1">
@@ -486,7 +486,7 @@ export const RecentWorkouts: React.FC<RecentWorkoutsProps> = ({
                 </p>
             )}
 
-            <div className="overflow-hidden rounded-xl border border-border md:hidden">
+            <div className="overflow-hidden rounded-xl border border-border workout-cards">
                 {visibleWorkouts.map((workout, index) => {
                     const isManual = workoutLink(workout).startsWith('/completed-workout/');
                     const machine = formatMachineType(workout);
@@ -537,8 +537,8 @@ export const RecentWorkouts: React.FC<RecentWorkoutsProps> = ({
                 })}
             </div>
 
-            <div className="hidden md:block">
-                <div className="overflow-x-auto">
+            <div className="workout-table">
+                <div className="overflow-x-auto" role="region" aria-label="Recent workout results" tabIndex={0}>
                     <table className="w-full min-w-[760px] text-left">
                     <thead>
                         <tr className="border-b border-neutral-800 text-neutral-400 text-xs font-semibold uppercase tracking-wider">

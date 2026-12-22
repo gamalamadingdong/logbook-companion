@@ -68,7 +68,7 @@ export function CompletedWorkoutEntryDetail() {
           <>
             <div className="grid grid-cols-1 gap-3 sm:flex sm:flex-wrap sm:items-start sm:justify-between">
               <div>
-                <p className="text-xs font-medium uppercase tracking-wide text-content-muted">Manually entered · Saved in LC</p>
+                <p className="text-xs font-medium uppercase tracking-wide text-content-muted">Manually entered · Saved to your log</p>
                 <h1 className="mt-1 text-2xl font-semibold text-content-primary sm:text-3xl">{completedActivityName(result.activity, result.activityName)}</h1>
                 <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-content-secondary">
                   <CalendarDays size={16} aria-hidden="true" />

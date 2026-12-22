@@ -87,6 +87,18 @@ const submit = () => document.querySelector<HTMLButtonElement>('[role="dialog"] 
 const club = () => document.querySelectorAll<HTMLInputElement>('input[name="assignTo"]')[mocks.filter ? 1 : 0];
 
 describe('assignment audience', () => {
+  it('preselects the practice day when a coach starts an assignment from Schedule', async () => {
+    await act(async () => root.render(
+      <MemoryRouter initialEntries={['/team-management/assignments?date=2026-11-02&sessionId=practice']}>
+        <CoachingAssignments />
+      </MemoryRouter>
+    ));
+    expect(button('Calendar')?.getAttribute('aria-pressed')).toBe('true');
+    await act(async () => button('Assign Workout')!.click());
+    expect(document.querySelector<HTMLInputElement>('#assignment-date')?.value).toBe('2026-11-02');
+    expect(mocks.create).not.toHaveBeenCalled();
+  });
+
   it('keeps the draft and allows retry when creation fails', async () => {
     await openForm();
     mocks.create.mockRejectedValueOnce(new Error('Connection lost'));

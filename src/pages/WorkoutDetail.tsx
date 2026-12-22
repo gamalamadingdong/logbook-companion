@@ -523,7 +523,7 @@ export const WorkoutDetail: React.FC = () => {
         : 'Workout';
 
     return (
-        <div className="mx-auto min-h-screen max-w-7xl space-y-5 bg-neutral-950 p-4 font-sans sm:p-6 md:space-y-8 md:p-12">
+        <div className="mx-auto min-h-screen max-w-7xl space-y-5 bg-neutral-950 p-4 font-sans sm:p-6 md:space-y-8 xl:p-10 [overflow-wrap:anywhere]">
             {/* Header / Nav */}
             <div className="space-y-6">
                 <Breadcrumb items={[
@@ -532,7 +532,7 @@ export const WorkoutDetail: React.FC = () => {
                 ]} />
                 <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-4 pb-6 border-b border-neutral-800">
                     <div>
-                        <h1 className="text-3xl md:text-5xl font-bold text-white tracking-tight mb-2 bg-gradient-to-r from-white to-neutral-400 bg-clip-text text-transparent flex items-center gap-3">
+                        <h1 className="text-3xl xl:text-5xl font-bold text-white tracking-tight mb-2 flex flex-wrap items-center gap-3">
                             {canonicalName}
                             {detail.is_benchmark && (
                                 <span className="text-xs font-bold uppercase tracking-wider bg-yellow-500/20 text-yellow-500 border border-yellow-500/30 px-2 py-1 rounded align-middle">
@@ -540,7 +540,7 @@ export const WorkoutDetail: React.FC = () => {
                                 </span>
                             )}
                         </h1>
-                        <div className="flex items-center gap-3 text-neutral-400 text-sm md:text-base font-medium">
+                        <div className="flex flex-wrap items-center gap-3 text-neutral-400 text-sm md:text-base font-medium">
                             <span className="px-3 py-1 bg-neutral-900 rounded-full border border-neutral-800">
                                 {new Date(detail.date).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}
                             </span>
@@ -550,138 +550,200 @@ export const WorkoutDetail: React.FC = () => {
                     </div>
                 </div>
             </div>
-
-            {/* Manual RWN Edit Modal / Overlay */}
-            {isEditing && (
-                <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-                    <div className="bg-neutral-900 border border-neutral-800 rounded-2xl w-full max-w-lg p-6 shadow-2xl">
-                        <div className="flex justify-between items-center mb-6">
-                            <h3 className="text-xl font-bold text-white">Edit Structure</h3>
-                            <button onClick={() => setIsEditing(false)} className="text-neutral-400 hover:text-white" title="Close" aria-label="Close edit dialog">
-                                <X size={20} />
-                            </button>
-                        </div>
-
-                        <div className="space-y-4">
-                            <div>
-                                <label className="block text-sm font-medium text-neutral-400 mb-2">
-                                    RWN String (Structure Override)
-                                </label>
-                                <input
-                                    type="text"
-                                    value={manualRWN}
-                                    onChange={(e) => {
-                                        const val = e.target.value;
-                                        setManualRWN(val);
-                                        if (!val.trim()) {
-                                            setPreviewName(null);
-                                            setParseError(null);
-                                            return;
-                                        }
-                                        const res = parseRWN(val);
-                                        if (res) {
-                                            setParseError(null);
-                                            // Check for #test tag
-                                            if (res.tags?.includes('test')) {
-                                                setIsBenchmark(true);
-                                            } else {
-                                                // Only uncheck if we previously auto-checked it? 
-                                                // Or strict sync? Strict sync feels safer for "RWN as DNA".
-                                                setIsBenchmark(false);
-                                            }
-
-                                            try {
-                                                setPreviewName(deriveCanonicalNameFromRWN(val) || null);
-                                            } catch {
-                                                setPreviewName(null);
-                                            }
-                                        } else {
-                                            setParseError('Invalid RWN syntax');
-                                            setPreviewName(null);
-                                        }
-                                    }}
-                                    placeholder="e.g. 4x500m/1:00r"
-                                    className="w-full bg-neutral-950 border border-neutral-800 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-blue-500 font-mono"
-                                />
-                                {parseError && (
-                                    <div className="flex items-center gap-2 text-rose-400 text-sm mt-2">
-                                        <AlertCircle size={14} /> {parseError}
-                                    </div>
-                                )}
-                                {previewName && !parseError && (
-                                    <div className="mt-2 p-3 bg-neutral-950/50 rounded-lg border border-neutral-800">
-                                        <div className="text-xs text-neutral-500 uppercase tracking-wider font-semibold mb-1">Preview Name</div>
-                                        <div className="text-emerald-400 font-bold">{previewName}</div>
-                                    </div>
-                                )}
+            {/* Stats Grid - Row 1: Distance & Time Metrics */}
+            <div className="grid grid-cols-2 gap-2 sm:gap-4 lg:grid-cols-4">
+                {
+                    [
+                        {
+                            label: 'Work Distance',
+                            value: Math.round(workDistance),
+                            unit: 'm',
+                            icon: <Activity size={18} />,
+                            color: 'text-blue-400',
+                            subtext: workIntervals.length > 0 ? `${workIntervals.length} intervals` : null
+                        },
+                        {
+                            label: 'Total Distance',
+                            value: Math.round(totalDistance),
+                            unit: 'm',
+                            icon: <Activity size={18} />,
+                            color: 'text-neutral-400',
+                            subtext: detail.rest_distance ? `+${detail.rest_distance}m rest` : null
+                        },
+                        {
+                            label: 'Work Time',
+                            value: formatTime(workTime * 10),
+                            unit: '',
+                            icon: <Clock size={18} />,
+                            color: 'text-emerald-400',
+                            subtext: null
+                        },
+                        {
+                            label: 'Total Time',
+                            value: formatTime(detail.time),
+                            unit: '',
+                            icon: <Timer size={18} />,
+                            color: 'text-neutral-400',
+                            subtext: restTime > 0 ? `+${Math.round(restTime)}s rest` : null
+                        },
+                    ].map((stat, i) => (
+                        <div key={i} className="rounded-xl border border-neutral-800 bg-neutral-900/60 p-3 sm:rounded-2xl sm:p-5 hover:border-neutral-700 transition-colors group">
+                            <div className={`flex items-center gap-2 ${stat.color} mb-3 opacity-80 group-hover:opacity-100 transition-opacity`}>
+                                {stat.icon}
+                                <span className="text-xs font-bold uppercase tracking-widest text-neutral-500 group-hover:text-neutral-400 transition-colors">{stat.label}</span>
                             </div>
-
-                        </div>
-
-                        {/* Benchmark Toggle */}
-                        <div className="flex items-center justify-between p-3 bg-neutral-950/50 rounded-xl border border-neutral-800">
-                            <div className="flex flex-col">
-                                <span className="text-sm font-medium text-white">Mark as Benchmark</span>
-                                <span className="text-xs text-neutral-500">Flag this workout as a test or PR attempt.</span>
+                            <div className="text-2xl font-bold tracking-tight text-white sm:text-3xl">
+                                {stat.value || '-'} {stat.unit && <span className="text-base text-neutral-600 font-medium ml-0.5">{stat.unit}</span>}
                             </div>
-                            <button
-                                onClick={() => {
-                                    const newState = !isBenchmark;
-                                    setIsBenchmark(newState);
-
-                                    // Update RWN string to match
-                                    const current = manualRWN.trim();
-                                    if (newState) {
-                                        if (!current.includes('#test')) {
-                                            setManualRWN(current ? `${current} #test` : '#test');
-                                        }
-                                    } else {
-                                        setManualRWN(current.replace(/\s*#test/gi, '').trim());
-                                    }
-                                }}
-                                className={`relative w-11 h-6 rounded-full transition-colors ${isBenchmark ? 'bg-yellow-500' : 'bg-neutral-700'}`}
-                                title={isBenchmark ? 'Mark as non-benchmark' : 'Mark as benchmark'}
-                                aria-label={isBenchmark ? 'Toggle off benchmark status' : 'Toggle on benchmark status'}
-                            >
-                                <span className={`absolute top-1 left-1 bg-white w-4 h-4 rounded-full transition-transform ${isBenchmark ? 'translate-x-5' : ''}`} />
-                            </button>
+                            {stat.subtext && (
+                                <div className="text-xs text-neutral-500 mt-2 font-medium">{stat.subtext}</div>
+                            )}
                         </div>
-
-                        <div className="pt-4 flex justify-end gap-3">
-                            <button
-                                onClick={() => setIsEditing(false)}
-                                className="px-4 py-2 text-neutral-400 hover:text-white font-medium"
-                            >
-                                Cancel
-                            </button>
-                            <button
-                                disabled={!!parseError || isSaving}
-                                onClick={async () => {
-                                    setIsSaving(true);
-                                    try {
-                                        await workoutService.updateWorkoutName(detail.db_id ?? dbId ?? detail.id.toString(), { manualRWN: manualRWN || '', isBenchmark });
-                                        // Optimistic update
-                                        setDetail(prev => prev ? ({ ...prev, manual_rwn: manualRWN, is_benchmark: isBenchmark }) : null);
-                                        setIsEditing(false);
-                                    } catch (e) {
-                                        console.error(e);
-                                    } finally {
-                                        setIsSaving(false);
-                                    }
-                                }}
-                                className="bg-white text-black px-4 py-2 rounded-xl font-bold hover:bg-neutral-200 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
-                            >
-                                {isSaving ? 'Saving...' : <><Save size={16} /> Save Changes</>}
-                            </button>
+                    ))
+                }
+            </div>
+            {/* Stats Grid - Row 2: Performance Metrics */}
+            <div className="grid grid-cols-2 gap-2 sm:gap-4 lg:grid-cols-4">
+                {
+                    [
+                        {
+                            label: 'Work Pace',
+                            value: avgPaceFormatted,
+                            unit: '/500m',
+                            icon: <Wind size={18} />,
+                            color: 'text-blue-400',
+                            subtext: isInterval ? 'Main set average' : 'Clean average'
+                        },
+                        {
+                            label: 'Session Pace',
+                            value: sessionPaceFormatted,
+                            unit: '/500m',
+                            icon: <Timer size={18} />,
+                            color: 'text-neutral-400',
+                            subtext: 'Includes w/up & cool'
+                        },
+                        {
+                            label: 'Avg Watts',
+                            // If no watt data, calculate from work pace (avgPaceFormatted).
+                            // Note: avgPaceFormatted is string "M:SS.d". Need seconds.
+                            value: detail.watts || (workTime && workDistance ? Math.round(calculateWatts((workTime * 500) / workDistance)) : '-'),
+                            unit: 'w',
+                            icon: <Zap size={18} />,
+                            color: 'text-yellow-400',
+                            subtext: 'Based on work set'
+                        },
+                        { label: 'Stroke Rate', value: detail.stroke_rate, unit: 'spm', icon: <Activity size={18} />, color: 'text-emerald-400' },
+                    ].map((stat, i) => (
+                        <div key={i} className="rounded-xl border border-neutral-800 bg-neutral-900/60 p-3 sm:rounded-2xl sm:p-5 hover:border-neutral-700 transition-colors group">
+                            <div className={`flex items-center gap-2 ${stat.color} mb-3 opacity-80 group-hover:opacity-100 transition-opacity`}>
+                                {stat.icon}
+                                <span className="text-xs font-bold uppercase tracking-widest text-neutral-500 group-hover:text-neutral-400 transition-colors">{stat.label}</span>
+                            </div>
+                            <div className="text-2xl font-bold tracking-tight text-white sm:text-3xl">
+                                {stat.value || '-'} <span className="text-base text-neutral-600 font-medium ml-0.5">{stat.unit}</span>
+                            </div>
                         </div>
-                    </div>
-                </div>
+                    ))
+                }
+            </div>
+
+            {!isGuest && profile?.user_id && dbId && avgPaceSeconds > 0 && (
+                <WorkoutPaceHistory
+                    key={JSON.stringify([id, profile.user_id, dbId, avgPaceSeconds, mainIndices, detail.manual_rwn])}
+                    userId={profile.user_id}
+                    workoutId={dbId}
+                    workPace={avgPaceSeconds}
+                    mainIndices={mainIndices}
+                />
             )}
 
+            <nav aria-label="Workout history" className="flex flex-wrap gap-2 [&_a]:min-h-11">
+                <Link
+                    to={`/history/${encodeURIComponent(detail.workout_name || '')}`}
+                    className="bg-neutral-800 hover:bg-neutral-700 text-neutral-300 hover:text-white px-4 py-2 rounded-xl transition-colors text-sm font-medium border border-neutral-700"
+                >
+                    View History
+                </Link>
+                <Link
+                    to={`/compare/${id}`}
+                    className="bg-blue-600/20 hover:bg-blue-600/30 text-blue-400 hover:text-blue-300 border border-blue-500/30 px-4 py-2 rounded-xl transition-colors text-sm font-medium flex items-center gap-2"
+                >
+                    <SplitSquareHorizontal size={16} />
+                    Compare
+                </Link>
+            </nav>
+            <details className="group rounded-xl border border-border bg-surface-card px-4">
+                <summary className="cursor-pointer py-3 font-medium text-content-primary">Workout actions and export</summary>
+                <div className="flex flex-wrap items-center gap-2 pb-4 [&_button]:min-h-11 [&_a]:min-h-11">
+                {!linkedTemplate && (
+                    <>
+                        <button
+                            onClick={() => setShowTemplateEditor(true)}
+                            className="bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-400 hover:text-emerald-300 border border-emerald-500/30 px-4 py-2 rounded-xl transition-colors text-sm font-medium flex items-center gap-2"
+                        >
+                            <BookmarkPlus size={16} />
+                            Create Template
+                        </button>
+                        <button
+                            onClick={async () => {
+                                setShowTemplateLinking(true);
+                                setLoadingTemplates(true);
+                                try {
+                                    // Fetch templates with RWN for display
+                                    const { data, error } = await supabase
+                                        .from('workout_templates')
+                                        .select('id, name, rwn, workout_type, training_zone, workout_structure, is_steady_state, is_interval, estimated_duration, distance')
+                                        .eq('workout_type', 'erg')
+                                        .order('name', { ascending: true });
+
+                                    if (error) throw error;
+                                    setAvailableTemplates(data || []);
+                                } catch (err) {
+                                    console.error('Failed to load templates:', err);
+                                } finally {
+                                    setLoadingTemplates(false);
+                                }
+                            }}
+                            className="bg-blue-600/20 hover:bg-blue-600/30 text-blue-400 hover:text-blue-300 border border-blue-500/30 px-4 py-2 rounded-xl transition-colors text-sm font-medium flex items-center gap-2"
+                        >
+                            <LinkIcon size={16} />
+                            Link to Template
+                        </button>
+                    </>
+                )}
+                <button
+                    onClick={() => {
+                        setIsEditing(true);
+                        if (detail.manual_rwn) {
+                            const res = parseRWN(detail.manual_rwn);
+                            if (res) {
+                                setPreviewName(deriveCanonicalNameFromRWN(detail.manual_rwn) || null);
+                            }
+                        }
+                    }}
+                    className="bg-neutral-800 hover:bg-neutral-700 text-neutral-300 hover:text-white px-4 py-2 rounded-xl transition-colors text-sm font-medium border border-neutral-700 flex items-center gap-2"
+                >
+                    <Pencil size={16} />
+                    Edit Structure
+                </button>
+                {detail.source === 'concept2' && (
+                    <a
+                        href={`https://log.concept2.com/profile/${detail.user_id}/log/${detail.id}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="bg-neutral-800 hover:bg-neutral-700 text-neutral-300 hover:text-white px-4 py-2 rounded-xl transition-colors text-sm font-medium border border-neutral-700 flex items-center gap-2"
+                    >
+                        <ExternalLink size={16} />
+                        View on Logbook
+                    </a>
+                )}
+            {!isGuest && id && <WorkoutExport workoutId={dbId ?? id} />}
+                </div>
+            </details>
             {/* Linked Template Display */}
             {linkedTemplate && (
                 <div className="bg-blue-600/10 border border-blue-500/30 rounded-xl p-4 mb-4">
-                    <div className="flex items-start justify-between gap-4">
+                    <div className="flex flex-col lg:flex-row items-start justify-between gap-4">
                         <div className="flex-1">
                             <div className="flex items-center gap-2 mb-2">
                                 <BookmarkCheck size={18} className="text-blue-400" />
@@ -692,7 +754,7 @@ export const WorkoutDetail: React.FC = () => {
                                 <p className="text-neutral-400 text-sm">{linkedTemplate.description}</p>
                             )}
                         </div>
-                        <div className="flex gap-2">
+                        <div className="flex flex-wrap gap-2">
                             <button
                                 onClick={() => setShowTemplateEditor(true)}
                                 className="bg-blue-600/20 hover:bg-blue-600/30 text-blue-400 hover:text-blue-300 border border-blue-500/30 px-3 py-1.5 rounded-lg transition-colors text-sm font-medium"
@@ -729,8 +791,9 @@ export const WorkoutDetail: React.FC = () => {
 
             {/* Template Suggestion Banner */}
             {!linkedTemplate && suggestedTemplates.length > 0 && !suggestionDismissed && (
-                <div className="bg-amber-600/10 border border-amber-500/30 rounded-xl p-4 mb-4">
-                    <div className="flex items-start justify-between gap-4">
+                <details className="rounded-xl border border-border bg-surface-card px-4">
+                    <summary className="cursor-pointer py-3 text-sm font-semibold text-content-primary">Suggested template · {Math.round(suggestedTemplates[0].match_confidence * 100)}% match</summary>
+                    <div className="flex flex-col gap-3 pb-4 xl:flex-row">
                         <div className="flex-1">
                             <div className="flex items-center gap-2 mb-2">
                                 <Lightbulb size={18} className="text-amber-400" />
@@ -752,7 +815,7 @@ export const WorkoutDetail: React.FC = () => {
                                 )}
                             </p>
                         </div>
-                        <div className="flex gap-2 items-start">
+                        <div className="flex flex-wrap gap-2 items-start [&_button]:min-h-11">
                             <button
                                 onClick={() => {
                                     if (!dbId || !profile?.user_id) return;
@@ -794,13 +857,13 @@ export const WorkoutDetail: React.FC = () => {
                             </button>
                         </div>
                     </div>
-                </div>
+                </details>
             )}
 
             {/* Warmup/Cooldown Detection Banner */}
             {!linkedTemplate && suggestedTemplates.length === 0 && warmupDetection?.detected && !warmupDismissed && !suggestionDismissed && (
                 <div className="bg-violet-600/10 border border-violet-500/30 rounded-xl p-4 mb-4">
-                    <div className="flex items-start justify-between gap-4">
+                    <div className="flex flex-col items-start gap-4 xl:flex-row">
                         <div className="flex-1">
                             <div className="flex items-center gap-2 mb-2">
                                 <Lightbulb size={18} className="text-violet-400" />
@@ -822,7 +885,7 @@ export const WorkoutDetail: React.FC = () => {
                                 <code className="text-sm text-violet-300 font-mono">{warmupDetection.suggestedRWN}</code>
                             </div>
                         </div>
-                        <div className="flex gap-2 items-start">
+                        <div className="flex flex-wrap gap-2 items-start">
                             <button
                                 onClick={async () => {
                                     if (!dbId || !detail || !profile?.user_id) {
@@ -929,194 +992,134 @@ export const WorkoutDetail: React.FC = () => {
                 </div>
             )}
 
-            <div className="flex flex-col md:flex-row gap-4 items-end">
-                {!linkedTemplate && (
-                    <>
-                        <button
-                            onClick={() => setShowTemplateEditor(true)}
-                            className="bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-400 hover:text-emerald-300 border border-emerald-500/30 px-4 py-2 rounded-xl transition-colors text-sm font-medium flex items-center gap-2"
-                        >
-                            <BookmarkPlus size={16} />
-                            Create Template
-                        </button>
-                        <button
-                            onClick={async () => {
-                                setShowTemplateLinking(true);
-                                setLoadingTemplates(true);
-                                try {
-                                    // Fetch templates with RWN for display
-                                    const { data, error } = await supabase
-                                        .from('workout_templates')
-                                        .select('id, name, rwn, workout_type, training_zone, workout_structure, is_steady_state, is_interval, estimated_duration, distance')
-                                        .eq('workout_type', 'erg')
-                                        .order('name', { ascending: true });
-
-                                    if (error) throw error;
-                                    setAvailableTemplates(data || []);
-                                } catch (err) {
-                                    console.error('Failed to load templates:', err);
-                                } finally {
-                                    setLoadingTemplates(false);
-                                }
-                            }}
-                            className="bg-blue-600/20 hover:bg-blue-600/30 text-blue-400 hover:text-blue-300 border border-blue-500/30 px-4 py-2 rounded-xl transition-colors text-sm font-medium flex items-center gap-2"
-                        >
-                            <LinkIcon size={16} />
-                            Link to Template
-                        </button>
-                    </>
-                )}
-                <button
-                    onClick={() => {
-                        setIsEditing(true);
-                        if (detail.manual_rwn) {
-                            const res = parseRWN(detail.manual_rwn);
-                            if (res) {
-                                setPreviewName(deriveCanonicalNameFromRWN(detail.manual_rwn) || null);
-                            }
-                        }
-                    }}
-                    className="bg-neutral-800 hover:bg-neutral-700 text-neutral-300 hover:text-white px-4 py-2 rounded-xl transition-colors text-sm font-medium border border-neutral-700 flex items-center gap-2"
-                >
-                    <Pencil size={16} />
-                    Edit Structure
-                </button>
-                {detail.source === 'concept2' && (
-                    <a
-                        href={`https://log.concept2.com/profile/${detail.user_id}/log/${detail.id}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="bg-neutral-800 hover:bg-neutral-700 text-neutral-300 hover:text-white px-4 py-2 rounded-xl transition-colors text-sm font-medium border border-neutral-700 flex items-center gap-2"
-                    >
-                        <ExternalLink size={16} />
-                        View on Logbook
-                    </a>
-                )}
-                <Link
-                    to={`/history/${encodeURIComponent(detail.workout_name || '')}`}
-                    className="bg-neutral-800 hover:bg-neutral-700 text-neutral-300 hover:text-white px-4 py-2 rounded-xl transition-colors text-sm font-medium border border-neutral-700"
-                >
-                    View History
-                </Link>
-                <Link
-                    to={`/compare/${id}`}
-                    className="bg-blue-600/20 hover:bg-blue-600/30 text-blue-400 hover:text-blue-300 border border-blue-500/30 px-4 py-2 rounded-xl transition-colors text-sm font-medium flex items-center gap-2"
-                >
-                    <SplitSquareHorizontal size={16} />
-                    Compare
-                </Link>
-            </div>
-
-
-            {!isGuest && id && <WorkoutExport workoutId={dbId ?? id} />}
-
-            {/* Stats Grid - Row 1: Distance & Time Metrics */}
-            <div className="grid grid-cols-2 gap-2 sm:gap-4 lg:grid-cols-4">
-                {
-                    [
-                        {
-                            label: 'Work Distance',
-                            value: Math.round(workDistance),
-                            unit: 'm',
-                            icon: <Activity size={18} />,
-                            color: 'text-blue-400',
-                            subtext: workIntervals.length > 0 ? `${workIntervals.length} intervals` : null
-                        },
-                        {
-                            label: 'Total Distance',
-                            value: Math.round(totalDistance),
-                            unit: 'm',
-                            icon: <Activity size={18} />,
-                            color: 'text-neutral-400',
-                            subtext: detail.rest_distance ? `+${detail.rest_distance}m rest` : null
-                        },
-                        {
-                            label: 'Work Time',
-                            value: formatTime(workTime * 10),
-                            unit: '',
-                            icon: <Clock size={18} />,
-                            color: 'text-emerald-400',
-                            subtext: null
-                        },
-                        {
-                            label: 'Total Time',
-                            value: formatTime(detail.time),
-                            unit: '',
-                            icon: <Timer size={18} />,
-                            color: 'text-neutral-400',
-                            subtext: restTime > 0 ? `+${Math.round(restTime)}s rest` : null
-                        },
-                    ].map((stat, i) => (
-                        <div key={i} className="rounded-xl border border-neutral-800 bg-neutral-900/60 p-3 sm:rounded-2xl sm:p-5 hover:border-neutral-700 transition-colors group">
-                            <div className={`flex items-center gap-2 ${stat.color} mb-3 opacity-80 group-hover:opacity-100 transition-opacity`}>
-                                {stat.icon}
-                                <span className="text-xs font-bold uppercase tracking-widest text-neutral-500 group-hover:text-neutral-400 transition-colors">{stat.label}</span>
-                            </div>
-                            <div className="text-2xl font-bold tracking-tight text-white sm:text-3xl">
-                                {stat.value || '-'} {stat.unit && <span className="text-base text-neutral-600 font-medium ml-0.5">{stat.unit}</span>}
-                            </div>
-                            {stat.subtext && (
-                                <div className="text-xs text-neutral-500 mt-2 font-medium">{stat.subtext}</div>
-                            )}
+            {/* Manual RWN Edit Modal / Overlay */}
+            {isEditing && (
+                <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+                    <div className="bg-neutral-900 border border-neutral-800 rounded-2xl w-full max-w-lg p-6 shadow-2xl">
+                        <div className="flex justify-between items-center mb-6">
+                            <h3 className="text-xl font-bold text-white">Edit Structure</h3>
+                            <button onClick={() => setIsEditing(false)} className="text-neutral-400 hover:text-white" title="Close" aria-label="Close edit dialog">
+                                <X size={20} />
+                            </button>
                         </div>
-                    ))
-                }
-            </div>
 
-            {/* Stats Grid - Row 2: Performance Metrics */}
-            <div className="grid grid-cols-2 gap-2 sm:gap-4 lg:grid-cols-4">
-                {
-                    [
-                        {
-                            label: 'Work Pace',
-                            value: avgPaceFormatted,
-                            unit: '/500m',
-                            icon: <Wind size={18} />,
-                            color: 'text-blue-400',
-                            subtext: isInterval ? 'Main set average' : 'Clean average'
-                        },
-                        {
-                            label: 'Session Pace',
-                            value: sessionPaceFormatted,
-                            unit: '/500m',
-                            icon: <Timer size={18} />,
-                            color: 'text-neutral-400',
-                            subtext: 'Includes w/up & cool'
-                        },
-                        {
-                            label: 'Avg Watts',
-                            // If no watt data, calculate from work pace (avgPaceFormatted). 
-                            // Note: avgPaceFormatted is string "M:SS.d". Need seconds.
-                            value: detail.watts || (workTime && workDistance ? Math.round(calculateWatts((workTime * 500) / workDistance)) : '-'),
-                            unit: 'w',
-                            icon: <Zap size={18} />,
-                            color: 'text-yellow-400',
-                            subtext: 'Based on work set'
-                        },
-                        { label: 'Stroke Rate', value: detail.stroke_rate, unit: 'spm', icon: <Activity size={18} />, color: 'text-emerald-400' },
-                    ].map((stat, i) => (
-                        <div key={i} className="rounded-xl border border-neutral-800 bg-neutral-900/60 p-3 sm:rounded-2xl sm:p-5 hover:border-neutral-700 transition-colors group">
-                            <div className={`flex items-center gap-2 ${stat.color} mb-3 opacity-80 group-hover:opacity-100 transition-opacity`}>
-                                {stat.icon}
-                                <span className="text-xs font-bold uppercase tracking-widest text-neutral-500 group-hover:text-neutral-400 transition-colors">{stat.label}</span>
+                        <div className="space-y-4">
+                            <div>
+                                <label className="block text-sm font-medium text-neutral-400 mb-2">
+                                    RWN String (Structure Override)
+                                </label>
+                                <input
+                                    type="text"
+                                    value={manualRWN}
+                                    onChange={(e) => {
+                                        const val = e.target.value;
+                                        setManualRWN(val);
+                                        if (!val.trim()) {
+                                            setPreviewName(null);
+                                            setParseError(null);
+                                            return;
+                                        }
+                                        const res = parseRWN(val);
+                                        if (res) {
+                                            setParseError(null);
+                                            // Check for #test tag
+                                            if (res.tags?.includes('test')) {
+                                                setIsBenchmark(true);
+                                            } else {
+                                                // Only uncheck if we previously auto-checked it?
+                                                // Or strict sync? Strict sync feels safer for "RWN as DNA".
+                                                setIsBenchmark(false);
+                                            }
+
+                                            try {
+                                                setPreviewName(deriveCanonicalNameFromRWN(val) || null);
+                                            } catch {
+                                                setPreviewName(null);
+                                            }
+                                        } else {
+                                            setParseError('Invalid RWN syntax');
+                                            setPreviewName(null);
+                                        }
+                                    }}
+                                    placeholder="e.g. 4x500m/1:00r"
+                                    className="w-full bg-neutral-950 border border-neutral-800 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-blue-500 font-mono"
+                                />
+                                {parseError && (
+                                    <div className="flex items-center gap-2 text-rose-400 text-sm mt-2">
+                                        <AlertCircle size={14} /> {parseError}
+                                    </div>
+                                )}
+                                {previewName && !parseError && (
+                                    <div className="mt-2 p-3 bg-neutral-950/50 rounded-lg border border-neutral-800">
+                                        <div className="text-xs text-neutral-500 uppercase tracking-wider font-semibold mb-1">Preview Name</div>
+                                        <div className="text-emerald-400 font-bold">{previewName}</div>
+                                    </div>
+                                )}
                             </div>
-                            <div className="text-2xl font-bold tracking-tight text-white sm:text-3xl">
-                                {stat.value || '-'} <span className="text-base text-neutral-600 font-medium ml-0.5">{stat.unit}</span>
-                            </div>
+
                         </div>
-                    ))
-                }
-            </div>
 
-            {!isGuest && profile?.user_id && dbId && avgPaceSeconds > 0 && (
-                <WorkoutPaceHistory
-                    key={JSON.stringify([id, profile.user_id, dbId, avgPaceSeconds, mainIndices, detail.manual_rwn])}
-                    userId={profile.user_id}
-                    workoutId={dbId}
-                    workPace={avgPaceSeconds}
-                    mainIndices={mainIndices}
-                />
+                        {/* Benchmark Toggle */}
+                        <div className="flex items-center justify-between p-3 bg-neutral-950/50 rounded-xl border border-neutral-800">
+                            <div className="flex flex-col">
+                                <span className="text-sm font-medium text-white">Mark as Benchmark</span>
+                                <span className="text-xs text-neutral-500">Flag this workout as a test or PR attempt.</span>
+                            </div>
+                            <button
+                                onClick={() => {
+                                    const newState = !isBenchmark;
+                                    setIsBenchmark(newState);
+
+                                    // Update RWN string to match
+                                    const current = manualRWN.trim();
+                                    if (newState) {
+                                        if (!current.includes('#test')) {
+                                            setManualRWN(current ? `${current} #test` : '#test');
+                                        }
+                                    } else {
+                                        setManualRWN(current.replace(/\s*#test/gi, '').trim());
+                                    }
+                                }}
+                                className={`relative w-11 h-6 rounded-full transition-colors ${isBenchmark ? 'bg-yellow-500' : 'bg-neutral-700'}`}
+                                title={isBenchmark ? 'Mark as non-benchmark' : 'Mark as benchmark'}
+                                aria-label={isBenchmark ? 'Toggle off benchmark status' : 'Toggle on benchmark status'}
+                            >
+                                <span className={`absolute top-1 left-1 bg-white w-4 h-4 rounded-full transition-transform ${isBenchmark ? 'translate-x-5' : ''}`} />
+                            </button>
+                        </div>
+
+                        <div className="pt-4 flex justify-end gap-3">
+                            <button
+                                onClick={() => setIsEditing(false)}
+                                className="px-4 py-2 text-neutral-400 hover:text-white font-medium"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                disabled={!!parseError || isSaving}
+                                onClick={async () => {
+                                    setIsSaving(true);
+                                    try {
+                                        await workoutService.updateWorkoutName(detail.db_id ?? dbId ?? detail.id.toString(), { manualRWN: manualRWN || '', isBenchmark });
+                                        // Optimistic update
+                                        setDetail(prev => prev ? ({ ...prev, manual_rwn: manualRWN, is_benchmark: isBenchmark }) : null);
+                                        setIsEditing(false);
+                                    } catch (e) {
+                                        console.error(e);
+                                    } finally {
+                                        setIsSaving(false);
+                                    }
+                                }}
+                                className="bg-white text-black px-4 py-2 rounded-xl font-bold hover:bg-neutral-200 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+                            >
+                                {isSaving ? 'Saving...' : <><Save size={16} /> Save Changes</>}
+                            </button>
+                        </div>
+                    </div>
+                </div>
             )}
+
+
 
             {/* Charts */}
             {

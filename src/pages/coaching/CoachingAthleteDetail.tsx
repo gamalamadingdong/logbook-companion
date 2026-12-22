@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { practiceNavigation } from '../../utils/practiceNavigation';
+import { Link, useLocation, useParams, useNavigate } from 'react-router-dom';
 import { useCoachingContext } from '../../hooks/useCoachingContext';
 import { CoachingNav } from '../../components/coaching/CoachingNav';
-import { Breadcrumb } from '../../components/ui/Breadcrumb';
 import {
   getAthletes,
   getAthleteById,
@@ -47,6 +47,7 @@ import { getOrganizationsForUser } from '../../services/coaching/coachingService
 export function CoachingAthleteDetail() {
   const { athleteId } = useParams<{ athleteId: string }>();
   const navigate = useNavigate();
+  const roster = '/team-management/roster' + practiceNavigation(useLocation().search).suffix;
   const { teamId, userId, orgId, teams, isLoadingTeam } = useCoachingContext();
 
   const [athlete, setAthlete] = useState<CoachingAthlete | null>(null);
@@ -153,7 +154,7 @@ export function CoachingAthleteDetail() {
     if (!athleteId || !canCoachAthlete) return;
     try {
       await deleteAthlete(athleteId);
-      navigate('/team-management/roster');
+      navigate(roster);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to delete athlete');
     }
@@ -197,7 +198,7 @@ export function CoachingAthleteDetail() {
         <div className="px-4 sm:px-6 py-6 max-w-4xl mx-auto">
           <div className="bg-red-900/20 border border-red-800/30 rounded-xl p-6 text-center">
             <p className="text-red-400">{error ?? 'Athlete not found'}</p>
-            <button onClick={() => navigate('/team-management/roster')}
+            <button onClick={() => navigate(roster)}
               className="mt-4 px-4 py-2 bg-neutral-800 text-neutral-300 rounded-lg hover:bg-neutral-700 transition-colors">
               Back to Roster
             </button>
@@ -211,11 +212,7 @@ export function CoachingAthleteDetail() {
     <>
       <CoachingNav />
       <div className="px-4 sm:px-6 py-6 max-w-4xl mx-auto space-y-6">
-        <Breadcrumb items={[
-          { label: 'Team Management', to: '/team-management' },
-          { label: 'Roster', to: '/team-management/roster' },
-          { label: athlete ? `${athlete.first_name} ${athlete.last_name}` : 'Athlete' },
-        ]} />
+        <Link to={roster} className="inline-flex min-h-11 items-center text-sm text-content-primary underline underline-offset-4">Back to roster</Link>
 
         {/* Header */}
         <div className="rounded-xl border border-neutral-800 bg-neutral-900 p-4 sm:p-6">

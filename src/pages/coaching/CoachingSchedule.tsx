@@ -62,6 +62,7 @@ import { ChevronLeft, ChevronRight, Plus, X, Edit2, Trash2, Loader2, ChevronDown
 import { EditorDialog } from '../../components/ui/EditorDialog';
 import { Badge, Button, Card, EmptyState } from '../../components/ui';
 import { WeeklyFocusBanner } from '../../components/coaching/WeeklyFocusBanner';
+import { practiceNavigation } from '../../utils/practiceNavigation';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { LineupsWorkspace, type LineupsFocusContext } from './CoachingBoatings';
@@ -94,7 +95,7 @@ function ScopedCoachingSchedule() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedSessionId = searchParams.get('sessionId');
-  const requestedDate = searchParams.get('date');
+  const requestedDate = practiceNavigation(searchParams.toString()).date;
   const initialFocusDate = requestedDate ? parseLocalDate(requestedDate) : new Date();
   const scopedTeamIds = useMemo(() => teams
     .filter(team => (team.role === 'coach' || team.role === 'coxswain') &&
@@ -111,7 +112,11 @@ function ScopedCoachingSchedule() {
   }, []);
   const activeTab: ScheduleTab = searchParams.get('tab') === 'lineups' ? 'lineups' : 'schedule';
   const showLegacyLineupsPointer = searchParams.get('from') === 'boatings';
-  const [viewMode, setViewMode] = useState<ViewMode>(() => typeof window !== 'undefined' && window.matchMedia?.('(max-width: 767px)').matches ? 'day' : 'week');
+  const [viewMode, setViewMode] = useState<ViewMode>(() => {
+    const mode = searchParams.get('mode');
+    if (mode === 'day' || mode === 'week' || mode === 'month') return mode;
+    return typeof window !== 'undefined' && window.matchMedia?.('(max-width: 767px)').matches ? 'day' : 'week';
+  });
   const [currentWeek, setCurrentWeek] = useState(initialFocusDate);
   const [currentMonth, setCurrentMonth] = useState(initialFocusDate);
   const [currentDay, setCurrentDay] = useState(initialFocusDate);
@@ -155,7 +160,22 @@ function ScopedCoachingSchedule() {
     setSearchParams(next, { replace: true });
   }, [searchParams, setSearchParams]);
 
+  const visibleDate = format(viewMode === 'day' ? currentDay : viewMode === 'week' ? currentWeek : currentMonth, 'yyyy-MM-dd');
+  const focusDate = activeDay && (viewMode === 'day' ||
+    (viewMode === 'week' ? activeDay >= weekStart && activeDay <= weekEnd
+      : format(activeDay, 'yyyy-MM') === visibleDate.slice(0, 7)))
+    ? format(activeDay, 'yyyy-MM-dd') : visibleDate;
+  useEffect(() => {
+    const sessionId = expandedSession && ((requestedSessionId === expandedSession && requestedDate === focusDate) || sessions.some(
+      session => session.id === expandedSession && session.date === focusDate
+    )) ? expandedSession : null;
+    if (requestedDate !== focusDate || searchParams.get('mode') !== viewMode || requestedSessionId !== sessionId) {
+      updateScheduleQuery({ date: focusDate, mode: viewMode, sessionId });
+    }
+  }, [focusDate, requestedDate, requestedSessionId, expandedSession, sessions, searchParams, viewMode, updateScheduleQuery]);
+
   const focusDay = useCallback((date: Date) => {
+    setExpandedSession(null);
     setCurrentDay(date);
     setSelectedDate(date);
     setCurrentWeek(date);
@@ -532,7 +552,7 @@ function ScopedCoachingSchedule() {
       : 'bg-transparent text-content-secondary hover:bg-surface-card hover:text-content-primary'
   ));
   const calendarModeTabClass = (isActive: boolean) => twMerge(clsx(
-    'h-10 justify-center rounded-lg border px-3',
+    'min-h-11 justify-center rounded-lg border px-3',
     isActive
       ? 'border-accent-coaching/30 bg-accent-coaching-surface text-accent-coaching shadow-sm'
       : 'border-transparent bg-transparent text-content-muted hover:bg-surface-card hover:text-content-primary'
@@ -551,7 +571,7 @@ function ScopedCoachingSchedule() {
     <CoachingNav />
     <div className="p-4 sm:p-6 max-w-6xl mx-auto space-y-4 sm:space-y-6">
       {/* Header */}
-      <Card padding="lg" className="space-y-4">
+      <Card padding="sm" className="space-y-3 sm:p-5">
         <div className="flex flex-col gap-4">
           <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
             <div className="space-y-2 xl:max-w-2xl">
@@ -559,7 +579,7 @@ function ScopedCoachingSchedule() {
                 <h1 className="text-2xl font-bold tracking-tight text-content-primary">Schedule</h1>
                 <Badge variant="coaching">{activeWorkspaceBadgeLabel}</Badge>
               </div>
-              <p className="max-w-2xl text-sm leading-6 text-content-secondary">
+              <p className="hidden max-w-2xl text-sm leading-6 text-content-secondary lg:block">
                 Plan sessions and events by date, then switch over to Lineups whenever you need to review or edit standing crews.
               </p>
             </div>
@@ -593,17 +613,17 @@ function ScopedCoachingSchedule() {
           {activeTab === 'schedule' && (
             <div className="rounded-2xl border border-border bg-surface-secondary/70 p-3 sm:p-4">
               <div className="flex flex-col gap-3">
-                <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-                  <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap gap-3 lg:items-center lg:justify-between">
+                  <div className="grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center lg:w-auto gap-1 sm:flex sm:flex-wrap sm:gap-2">
                     <Button
                       type="button"
                       variant="ghost"
                       size="sm"
                       onClick={() => {
                         setIsLoading(true);
-                        if (viewMode === 'day') setCurrentDay(subDays(currentDay, 1));
-                        else if (viewMode === 'week') setCurrentWeek(subWeeks(currentWeek, 1));
-                        else setCurrentMonth(subMonths(currentMonth, 1));
+                        if (viewMode === 'day') focusDay(subDays(currentDay, 1));
+                        else if (viewMode === 'week') focusDay(subWeeks(currentWeek, 1));
+                        else focusDay(subMonths(currentMonth, 1));
                       }}
                       className={navIconButtonClass}
                       aria-label={previousRangeLabel}
@@ -620,8 +640,8 @@ function ScopedCoachingSchedule() {
                       </span>
                     </Button>
 
-                    <div className="min-w-[220px] rounded-xl border border-border bg-surface-card px-4 py-2 text-center sm:min-w-[260px]">
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-content-muted">
+                    <div className="min-w-0 rounded-xl border border-border bg-surface-card px-1 py-2 text-center sm:min-w-[220px] sm:px-4">
+                      <p className="hidden text-[11px] font-semibold uppercase tracking-[0.18em] text-content-muted sm:block">
                         {currentRangeContextLabel}
                       </p>
                       <p className="mt-1 text-sm font-semibold text-content-primary sm:text-base">
@@ -635,9 +655,9 @@ function ScopedCoachingSchedule() {
                       size="sm"
                       onClick={() => {
                         setIsLoading(true);
-                        if (viewMode === 'day') setCurrentDay(addDays(currentDay, 1));
-                        else if (viewMode === 'week') setCurrentWeek(addWeeks(currentWeek, 1));
-                        else setCurrentMonth(addMonths(currentMonth, 1));
+                        if (viewMode === 'day') focusDay(addDays(currentDay, 1));
+                        else if (viewMode === 'week') focusDay(addWeeks(currentWeek, 1));
+                        else focusDay(addMonths(currentMonth, 1));
                       }}
                       className={navIconButtonClass}
                       aria-label={nextRangeLabel}
@@ -662,7 +682,7 @@ function ScopedCoachingSchedule() {
                         setIsLoading(true);
                         focusDay(new Date());
                       }}
-                      className="bg-surface-elevated text-content-primary hover:bg-surface-card"
+                      className="col-span-3 min-h-11 bg-surface-elevated text-content-primary hover:bg-surface-card"
                     >
                       Today
                     </Button>
@@ -735,7 +755,7 @@ function ScopedCoachingSchedule() {
                     </Button>
                   </div>
 
-                  <p className="text-sm text-content-muted">
+                  <p className="hidden text-sm text-content-muted lg:block">
                     Browse the calendar here, then switch to <span className="font-medium text-content-primary">Lineups</span> to update standing crews.
                   </p>
                 </div>
@@ -862,7 +882,8 @@ function ScopedCoachingSchedule() {
                       if (!session.team_id) return;
                       setFilterTeamId(session.team_id);
                       focusDay(parseLocalDate(session.date));
-                      updateScheduleQuery({ tab: 'lineups', from: null, date: session.date });
+                      setExpandedSession(session.id);
+                      updateScheduleQuery({ tab: 'lineups', from: null, date: session.date, sessionId: session.id });
                     } : undefined}
                   />
                 ))}
@@ -911,11 +932,12 @@ function ScopedCoachingSchedule() {
 
                 {/* Day header row */}
                 <div
-                  className={`flex items-center justify-between px-5 py-3 cursor-pointer ${
+                  className={`flex flex-wrap items-center justify-between px-3 sm:px-5 py-3 cursor-pointer ${
                     today ? 'bg-accent-coaching/5' : 'hover:bg-surface-secondary/50'
                   }`}
                   onClick={() => {
                     setCurrentDay(day);
+                      setExpandedSession(null);
                     setSelectedDate(isSameDay(selectedDate ?? new Date(0), day) ? null : day);
                   }}
                 >
@@ -943,7 +965,7 @@ function ScopedCoachingSchedule() {
                     )}
                     {orgId && canManageEvents && (<button
                         onClick={(e) => { e.stopPropagation(); openAddEventForDate(day); }}
-                        className="p-1.5 hover:bg-surface-secondary rounded-lg transition-colors"
+                        className="touch-action grid place-items-center p-1.5 hover:bg-surface-secondary rounded-lg transition-colors"
                         aria-label="Add event"
                         title="Add event"
                       >
@@ -953,7 +975,7 @@ function ScopedCoachingSchedule() {
                     {/* Add session button */}
                     <button
                       onClick={(e) => { e.stopPropagation(); openAddSessionForDate(day); }}
-                      className="p-1.5 hover:bg-surface-secondary rounded-lg transition-colors"
+                      className="touch-action grid place-items-center p-1.5 hover:bg-surface-secondary rounded-lg transition-colors"
                       aria-label="Add session"
                       title="Add session"
                     >
@@ -1000,7 +1022,8 @@ function ScopedCoachingSchedule() {
                             if (!session.team_id) return;
                             setFilterTeamId(session.team_id);
                             focusDay(parseLocalDate(session.date));
-                            updateScheduleQuery({ tab: 'lineups', from: null, date: session.date });
+                            setExpandedSession(session.id);
+                      updateScheduleQuery({ tab: 'lineups', from: null, date: session.date, sessionId: session.id });
                           } : undefined}
                         />
                      ))}
@@ -1053,6 +1076,7 @@ function ScopedCoachingSchedule() {
                 } ${!isSameMonth(day, currentMonth) ? 'bg-surface-secondary/50' : ''}`}
                 onClick={() => {
                   setCurrentDay(day);
+                      setExpandedSession(null);
                   setSelectedDate(day);
                 }}
               >
@@ -1175,7 +1199,8 @@ function ScopedCoachingSchedule() {
                       if (!session.team_id) return;
                       setFilterTeamId(session.team_id);
                       focusDay(parseLocalDate(session.date));
-                      updateScheduleQuery({ tab: 'lineups', from: null, date: session.date });
+                      setExpandedSession(session.id);
+                      updateScheduleQuery({ tab: 'lineups', from: null, date: session.date, sessionId: session.id });
                     } : undefined}
                   />
                ))}

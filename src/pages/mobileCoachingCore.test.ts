@@ -8,7 +8,9 @@ it('keeps primary coaching routes mobile-safe', () => {
   const schedule = read('./coaching/CoachingSchedule.tsx');
   expect(schedule).toContain("matchMedia?.('(max-width: 767px)')");
   expect(schedule).toContain('grid w-full grid-cols-3');
-  expect(read('./coaching/CoachingRoster.tsx')).toContain('md:hidden space-y-3');
+  const roster = read('./coaching/CoachingRoster.tsx');
+  expect(roster).toContain('xl:hidden space-y-3');
+  expect(roster).toContain('hidden xl:block');
   const athlete = read('./coaching/CoachingAthleteDetail.tsx');
   expect(athlete).toContain('flex flex-col gap-4 sm:flex-row');
   expect(athlete).toContain('swipe horizontally for all columns');
