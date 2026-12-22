@@ -6,6 +6,7 @@ import { ThemeProvider, useTheme } from './hooks/useTheme';
 import { CoachingProvider } from './contexts/CoachingContext';
 import { PM5Provider } from './contexts/PM5Context';
 
+import { RouteHistory } from './components/RouteHistory';
 import { Layout } from './components/Layout';
 import { AutoSync } from './components/AutoSync';
 import { legacyConcept2Enabled } from './services/concept2Environment';
@@ -160,6 +161,7 @@ const CoachRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
 
 const AppContent: React.FC = () => {
     const { resolvedTheme } = useTheme();
+    const { user } = useAuth();
 
     return (
         <>
@@ -169,7 +171,9 @@ const AppContent: React.FC = () => {
               <PM5Provider>
               <NativeUpdateBridge />
               <CoachingProvider>
-                <Suspense fallback={<RouteLoadingScreen />}><Routes>
+                <Suspense fallback={<RouteLoadingScreen />}>
+                  <RouteHistory ownerId={user?.id}>
+                    <Routes>
           <Route path="/login" element={<Login />} />
                   <Route path="/auth/bootstrap" element={<AuthBootstrap />} />
                   <Route path="/auth/callback" element={<AuthCallback />} />
@@ -460,9 +464,7 @@ const AppContent: React.FC = () => {
             path="/team"
             element={
               <ProtectedRoute>
-                <Layout>
-                  <MyTeamDashboard />
-                </Layout>
+                <MyTeamDashboard />
               </ProtectedRoute>
             }
           />
@@ -471,9 +473,7 @@ const AppContent: React.FC = () => {
             path="/team/scores"
             element={
               <ProtectedRoute>
-                <Layout>
-                  <MyScores />
-                </Layout>
+                <MyScores />
               </ProtectedRoute>
             }
           />
@@ -481,9 +481,7 @@ const AppContent: React.FC = () => {
             path="/team/notes"
             element={
               <ProtectedRoute>
-                <Layout>
-                  <MyTeamNotes />
-                </Layout>
+                <MyTeamNotes />
               </ProtectedRoute>
             }
           />
@@ -491,9 +489,7 @@ const AppContent: React.FC = () => {
             path="/team/settings"
             element={
               <ProtectedRoute>
-                <Layout>
-                  <MyTeamSettings />
-                </Layout>
+                <MyTeamSettings />
               </ProtectedRoute>
             }
           />
@@ -505,7 +501,9 @@ const AppContent: React.FC = () => {
               </Layout>
             }
           />
-        </Routes></Suspense>
+                    </Routes>
+                  </RouteHistory>
+                </Suspense>
               </CoachingProvider>
               </PM5Provider>
       </BrowserRouter>

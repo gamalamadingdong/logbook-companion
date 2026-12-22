@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import { Shield, Loader2, CheckCircle, Clock, Send } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { supabase } from '../../services/supabase';
-import { Layout } from '../../components/Layout';
 
 type RequestStatus = 'none' | 'pending' | 'approved' | 'rejected';
 
@@ -73,17 +72,14 @@ export function RequestCoachingAccess() {
 
   if (loading) {
     return (
-      <Layout>
-        <div className="min-h-screen flex items-center justify-center">
+        <div className="min-h-[70dvh] flex items-center justify-center">
           <Loader2 className="animate-spin text-neutral-500" size={32} />
         </div>
-      </Layout>
     );
   }
 
   return (
-    <Layout>
-      <div className="min-h-screen flex items-center justify-center p-4 sm:p-6">
+      <div className="min-h-[70dvh] flex items-center justify-center p-4 sm:p-6">
         <div className="w-full max-w-lg">
           <div className="bg-surface-primary border border-border-primary rounded-2xl p-4 sm:p-8">
             <div className="flex items-center gap-3 mb-6">
@@ -210,6 +206,5 @@ export function RequestCoachingAccess() {
           </div>
         </div>
       </div>
-    </Layout>
   );
 }

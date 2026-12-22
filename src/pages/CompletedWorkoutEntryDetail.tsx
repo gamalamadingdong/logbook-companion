@@ -60,7 +60,7 @@ export function CompletedWorkoutEntryDetail() {
 
   return (
     <>
-      <main className="mx-auto max-w-3xl space-y-5 px-4 pb-16 pt-6 sm:px-6 sm:pt-8">
+      <section className="mx-auto max-w-3xl space-y-5 px-4 pb-16 pt-6 sm:px-6 sm:pt-8">
         <Breadcrumb items={[{ label: 'Log Dashboard', to: '/' }, { label: 'Completed workout' }]} />
         {loading ? <Card><p className="text-content-secondary" role="status">Loading workout…</p></Card> : error || !result ? (
           <Card><p className="text-accent-danger" role="alert">{error || 'Workout not found.'}</p><Link to="/" className="mt-3 inline-block text-accent-primary underline">Back to dashboard</Link></Card>
@@ -127,7 +127,7 @@ export function CompletedWorkoutEntryDetail() {
             </div>
           </>
         )}
-      </main>
+      </section>
     </>
   );
 }

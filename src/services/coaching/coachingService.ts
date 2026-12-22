@@ -2220,20 +2220,35 @@ export class AssignmentDeliveryError extends Error {
   }
 }
 
-/** Create a group assignment and fan out per-athlete rows.
- *  For org-level assignments (input.org_id set, input.team_id null),
- *  automatically fans out to ALL active athletes across every team in the org.
- */
+/** Deliver only to the reviewed recipients. Resolve active club memberships before writing. */
 export async function createGroupAssignment(
   input: GroupAssignmentInput,
   athleteIds: string[]
 ): Promise<GroupAssignment> {
-  // Mutual exclusivity: org_id and team_id must not both be set
-  if (input.org_id && input.team_id) {
-    throw new Error('Assignment must be either org-wide or team-scoped, not both');
+  if (!!input.org_id === !!input.team_id) {
+    throw new Error('Choose either a team or a club for this assignment.');
+  }
+  const finalAthleteIds = [...new Set(athleteIds)];
+  if (!finalAthleteIds.length) throw new Error('Select at least one athlete.');
+
+  const athleteTeamMap = new Map<string, string>();
+  if (input.org_id) {
+    const teamIds = (await getTeamsForOrg(input.org_id)).map(team => team.id);
+    if (!teamIds.length) throw new Error('No teams found. Review the assignment audience.');
+    const { data, error } = await supabase
+      .from('team_athletes')
+      .select('athlete_id, team_id')
+      .in('team_id', teamIds)
+      .eq('status', 'active');
+    if (error) throw new Error('Could not verify the club roster. Retry before assigning.');
+    for (const row of data ?? []) {
+      if (!athleteTeamMap.has(row.athlete_id)) athleteTeamMap.set(row.athlete_id, row.team_id);
+    }
+    if (finalAthleteIds.some(id => !athleteTeamMap.has(id))) {
+      throw new Error('The club roster changed. Reopen the form and review the recipients.');
+    }
   }
 
-  // 1. Insert the group assignment
   const ga = throwOnError<Record<string, unknown>>(
     await supabase
       .from('group_assignments')
@@ -2243,56 +2258,27 @@ export async function createGroupAssignment(
   );
 
   try {
-    // 2. Resolve the final athlete list
-    //    For org-level assignments, use all active org athletes
-    //    and build an athlete→team_id map so each daily row gets the correct team_id
-    let finalAthleteIds = athleteIds;
-    const athleteTeamMap = new Map<string, string>();
+    // Keep the reviewed IDs even when the club has additional active athletes.
+    const dateObj = new Date(input.scheduled_date + 'T00:00:00');
+    const rows = finalAthleteIds.map((athleteId) => ({
+      athlete_id: athleteId,
+      // For org assignments, resolve each athlete's actual team_id (RLS requires non-null team_id)
+      team_id: athleteTeamMap.get(athleteId) ?? input.team_id ?? null,
+      original_template_id: input.template_id,
+      workout_date: input.scheduled_date,
+      day_of_week: dateObj.getDay(),
+      week_number: 0,
+      scheduled_workout: { template_id: input.template_id, title: input.title },
+      group_assignment_id: ga.id as string,
+      completed: false,
+    }));
 
-    if (input.org_id && !input.team_id) {
-      // Fetch org athletes with their team_id from team_athletes junction
-      const orgTeams = await getTeamsForOrg(input.org_id);
-      const teamIds = orgTeams.map((t) => t.id);
-      if (teamIds.length > 0) {
-        const { data: junctionRows, error: rosterError } = await supabase
-          .from('team_athletes')
-          .select('athlete_id, team_id')
-          .in('team_id', teamIds)
-          .eq('status', 'active');
-        if (rosterError) throw rosterError;
-        for (const row of junctionRows ?? []) {
-          // First team wins (de-dup: athlete may be on multiple teams)
-          if (!athleteTeamMap.has(row.athlete_id)) {
-            athleteTeamMap.set(row.athlete_id, row.team_id);
-          }
-        }
-      }
-      finalAthleteIds = [...athleteTeamMap.keys()];
-    }
+    const { error } = await supabase
+      .from('daily_workout_assignments')
+      .insert(rows);
 
-    // 3. Fan out daily_workout_assignments for each athlete
-    if (finalAthleteIds.length > 0) {
-      const dateObj = new Date(input.scheduled_date + 'T00:00:00');
-      const rows = finalAthleteIds.map((athleteId) => ({
-        athlete_id: athleteId,
-        // For org assignments, resolve each athlete's actual team_id (RLS requires non-null team_id)
-        team_id: athleteTeamMap.get(athleteId) ?? input.team_id ?? null,
-        original_template_id: input.template_id,
-        workout_date: input.scheduled_date,
-        day_of_week: dateObj.getDay(),
-        week_number: 0,
-        scheduled_workout: { template_id: input.template_id, title: input.title },
-        group_assignment_id: ga.id as string,
-        completed: false,
-      }));
-
-      const { error } = await supabase
-        .from('daily_workout_assignments')
-        .insert(rows);
-
-      if (error) {
-        throw new AssignmentDeliveryError(error.message);
-      }
+    if (error) {
+      throw new AssignmentDeliveryError(error.message);
     }
   } catch (error) {
     if (error instanceof AssignmentDeliveryError) throw error;

@@ -68,11 +68,11 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
   }, [open]);
 
   const buttonClass = variant === 'icon'
-    ? 'relative flex h-10 w-10 items-center justify-center text-neutral-400 hover:text-white hover:bg-neutral-800/70 rounded-lg transition-colors'
+    ? 'relative flex h-11 w-11 items-center justify-center text-neutral-400 hover:text-white hover:bg-neutral-800/70 rounded-lg transition-colors'
     : 'relative flex items-center gap-3 px-4 py-3 w-full text-left text-neutral-400 hover:text-white hover:bg-neutral-800/50 rounded-lg transition-all';
 
   const panelClass = variant === 'icon'
-    ? `absolute top-full mt-2 ${align === 'right' ? 'right-0' : 'left-0'} w-[min(22rem,calc(100vw-2rem))] max-h-[28rem] overflow-y-auto bg-neutral-900 border border-neutral-700 rounded-lg shadow-2xl z-[70]`
+    ? `fixed top-[calc(5rem+env(safe-area-inset-top))] ${align === 'right' ? 'right-4' : 'left-4'} w-[min(22rem,calc(100vw-2rem))] max-h-[min(28rem,65dvh)] overflow-y-auto bg-neutral-900 border border-neutral-700 rounded-lg shadow-2xl z-[70]`
     : 'absolute left-full ml-2 bottom-0 w-80 max-h-96 overflow-y-auto bg-neutral-900 border border-neutral-700 rounded-lg shadow-2xl z-[60]';
 
   return (

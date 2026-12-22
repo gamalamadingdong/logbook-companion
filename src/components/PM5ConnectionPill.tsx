@@ -27,7 +27,7 @@ export function PM5ConnectionPill() {
   const distance = liveData ? `${Math.round(liveData.distance)} m` : null;
 
   return (
-    <div className="fixed inset-x-0 bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-40 px-3 md:hidden">
+    <div data-monitor-pill className="fixed inset-x-0 bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-40 px-3 md:hidden">
       <Link
         to="/pm5"
         aria-label={rowing ? 'Return to the piece in progress' : 'Open the connected PM5'}

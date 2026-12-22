@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useLogState } from '../hooks/useLogState';
 import { Link } from 'react-router-dom';
 import clsx from 'clsx';
 import { twMerge } from 'tailwind-merge';
@@ -291,10 +292,10 @@ export const RecentWorkouts: React.FC<RecentWorkoutsProps> = ({
     hasMore,
     onPageChange
 }) => {
-    const [query, setQuery] = useState('');
+    const [query, setQuery] = useLogState('query', '');
     const [searchResults, setSearchResults] = useState<RecentWorkoutSummary[]>([]);
     const [searching, setSearching] = useState(false);
-    const [selectedCategory, setSelectedCategory] = useState<ActivityCategory>('All');
+    const [selectedCategory, setSelectedCategory] = useLogState('category', 'All');
     const [personalRecordWorkoutIds, setPersonalRecordWorkoutIds] = useState<Set<string>>(() => new Set());
     const searchInputRef = useRef<HTMLInputElement>(null);
     const searchControllerRef = useRef<ReturnType<typeof createWorkoutSearchController> | null>(null);

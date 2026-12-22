@@ -16,10 +16,10 @@ export interface DashboardErrors {
 
 const NO_ERRORS: DashboardErrors = { meters: null, goals: null, history: null, workouts: null };
 
-export const useDashboardData = () => {
+export const useDashboardData = (initialPage = 0) => {
     const { user, isGuest } = useAuth();
     const { workoutRevision } = useConcept2SyncStatus();
-    const selectedPage = useRef(0);
+    const selectedPage = useRef(initialPage);
     const dashboardRequest = useRef(0);
     const workoutsRequest = useRef(0);
 
@@ -72,8 +72,8 @@ export const useDashboardData = () => {
                 avg_split_500m: w.duration_seconds ? ((w.duration_seconds / w.distance_meters) * 500) : 0
             })));
 
-            // 2. Recent Workouts (First Page)
-            setRecentWorkouts(DEMO_WORKOUTS.slice(0, 5).map(w => ({
+            // 2. Recent workouts on the selected page
+            setRecentWorkouts(DEMO_WORKOUTS.slice(selectedPage.current * 5, selectedPage.current * 5 + 5).map(w => ({
                 id: w.external_id,
                 db_id: w.id,
                 date: w.completed_at,

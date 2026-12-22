@@ -96,7 +96,7 @@ export function Diagnostics() {
   }
 
   return (
-    <main className="mx-auto max-w-5xl space-y-5 px-4 pb-28 pt-6 sm:px-6 sm:pt-8">
+    <section className="mx-auto max-w-5xl space-y-5 px-4 pb-28 pt-6 sm:px-6 sm:pt-8">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <div className="flex items-center gap-2 text-accent-primary"><Bug size={20} /><span className="text-xs font-semibold uppercase tracking-wider">Staging diagnostics</span></div>
@@ -183,6 +183,6 @@ export function Diagnostics() {
           }}>{copied ? 'Copied' : 'Copy diagnostic report'}</Button>
         </div>
       </Card>
-    </main>
+    </section>
   );
 }

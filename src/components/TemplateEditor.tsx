@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { X, Save, Loader2, Eye, HelpCircle, CheckCircle, AlertCircle } from 'lucide-react';
+import { X, Loader2, Eye, HelpCircle, CheckCircle, AlertCircle } from 'lucide-react';
 import { fetchTemplateById, updateTemplate, createTemplate, findDuplicateTemplate } from '../services/templateService';
 import { useDebouncedSave } from '../hooks/useDebouncedSave';
+import { EditorDialog } from './ui/EditorDialog';
 import { SaveIndicator } from './ui/SaveIndicator';
 import type { WorkoutTemplate, WorkoutStructure, IntervalStep, WorkoutStep, RestStep } from '../types/workoutStructure.types';
 import { mainBlockToIntervals } from '../utils/structureAdapter';
@@ -417,7 +418,8 @@ export const TemplateEditor: React.FC<TemplateEditorProps> = ({ templateId, onCl
     ]);
 
     const autoSaveHandler = async () => {
-        if (!template.name?.trim() || !templateId) return;
+        if (!templateId) return;
+        if (!template.name?.trim()) throw new Error('Please enter a template name');
         const structure = buildStructure();
         const updates = {
             name: template.name,
@@ -460,29 +462,13 @@ export const TemplateEditor: React.FC<TemplateEditorProps> = ({ templateId, onCl
     };
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm">
-            <div className="bg-neutral-900 border border-neutral-700 rounded-xl shadow-2xl w-full max-w-4xl max-h-[90vh] overflow-hidden flex flex-col">
-                {/* Header */}
-                <div className="flex items-center justify-between p-4 border-b border-neutral-800">
-                    <div className="flex items-center gap-3">
-                        <h2 className="text-lg font-semibold text-white">
-                            {templateId ? 'Edit Workout' : 'New Workout Draft'}
-                        </h2>
-                        {templateId && <SaveIndicator status={saveStatus} />}
-                    </div>
-                    <button
-                        type="button"
-                        onClick={() => onClose(false)}
-                        className="p-2 text-neutral-400 hover:text-white hover:bg-neutral-800 rounded transition-colors"
-                        title="Close"
-                        aria-label="Close editor"
-                    >
-                        <X size={20} />
-                    </button>
-                </div>
-
-                {/* Content */}
-                <div className="flex-1 overflow-y-auto p-6 space-y-6">
+        <EditorDialog title={templateId ? 'Edit Workout' : 'New Workout Draft'} size="full"
+            onCancel={() => onClose(false)} standaloneControls trackButtonEdits variant="primary"
+            submitLabel="Save" disabled={loading} saving={saving || saveStatus === 'saving'}
+            saved={!!templateId && saveStatus === 'saved'}
+            onSave={templateId && template.name?.trim() ? saveNow : handleSave}>
+            {templateId && <SaveIndicator status={saveStatus} />}
+            <div className="space-y-6">
                     {loading ? (
                         <div className="flex items-center justify-center py-12">
                             <Loader2 className="animate-spin text-neutral-500" size={32} />
@@ -526,7 +512,7 @@ export const TemplateEditor: React.FC<TemplateEditorProps> = ({ templateId, onCl
                                             value={rwnInput}
                                             onChange={e => setRwnInput(e.target.value)}
                                             onKeyDown={e => e.key === 'Enter' && handleQuickCreate()}
-                                            className="flex-1 bg-neutral-900 border border-neutral-700 rounded-lg px-3 py-2 text-white text-sm font-mono placeholder-neutral-600 focus:border-emerald-500 focus:outline-none"
+                                            className="min-w-0 flex-1 bg-neutral-900 border border-neutral-700 rounded-lg px-3 py-2 text-white text-sm font-mono placeholder-neutral-600 focus:border-emerald-500 focus:outline-none"
                                             placeholder="e.g. 30:00, 4x500m/1:00r, 2k+1k"
                                         />
                                         <button
@@ -935,26 +921,7 @@ export const TemplateEditor: React.FC<TemplateEditorProps> = ({ templateId, onCl
                             )}
                         </>
                     )}
-                </div>
-
-                {/* Footer */}
-                <div className="flex items-center justify-end gap-3 p-4 border-t border-neutral-800 bg-neutral-900/50">
-                    <button
-                        onClick={() => onClose(false)}
-                        className="px-4 py-2 text-neutral-400 hover:text-white transition-colors"
-                    >
-                        Cancel
-                    </button>
-                    <button
-                        onClick={templateId ? () => { saveNow(); } : handleSave}
-                        disabled={saving || loading}
-                        className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white px-4 py-2 rounded-lg transition-colors"
-                    >
-                        {saving ? <Loader2 className="animate-spin" size={18} /> : <Save size={18} />}
-                        Save
-                    </button>
-                </div>
             </div>
-        </div>
+        </EditorDialog>
     );
 };

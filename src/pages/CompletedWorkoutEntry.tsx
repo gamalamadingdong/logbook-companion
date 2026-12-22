@@ -340,7 +340,7 @@ export function CompletedWorkoutEntry() {
 
   return (
     <>
-      <main className="mx-auto max-w-6xl space-y-5 px-4 pb-28 pt-6 sm:px-6 sm:pt-8">
+      <section className="mx-auto max-w-6xl space-y-5 px-4 pb-28 pt-6 sm:px-6 sm:pt-8">
         <Breadcrumb items={[{ label: 'Log Dashboard', to: '/' }, { label: id ? 'Edit completed workout' : 'Add completed workout' }]} />
         <div>
           <h1 className="text-2xl font-semibold text-content-primary sm:text-3xl">{id ? 'Edit completed workout' : 'Add completed workout'}</h1>
@@ -505,13 +505,13 @@ export function CompletedWorkoutEntry() {
               )}
             </Card>
 
-            <div className="order-5 sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 -mx-4 flex items-center justify-between gap-3 border-t border-border bg-surface-page/95 px-4 py-3 backdrop-blur md:bottom-0 md:mx-0 md:rounded-lg md:border">
+            <div className="order-5 sticky bottom-[calc(4.25rem+env(safe-area-inset-bottom)+var(--monitor-offset,0px))] z-20 -mx-4 flex items-center justify-between gap-3 border-t border-border bg-surface-page/95 px-4 py-3 backdrop-blur md:bottom-0 md:mx-0 md:rounded-lg md:border">
               <Link to={id ? `/completed-workout/${id}` : '/'} className="inline-flex min-h-11 items-center px-3 text-sm text-content-secondary hover:text-content-primary">Cancel</Link>
               <Button type="submit" loading={saving} className="min-h-11 min-w-36" icon={<Check size={16} />}>{id ? 'Save changes' : 'Save workout'}</Button>
             </div>
           </form>
         )}
-      </main>
+      </section>
     </>
   );
 }

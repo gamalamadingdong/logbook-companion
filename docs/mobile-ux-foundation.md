@@ -50,17 +50,15 @@ The PM5 action must be reachable from the bottom navigation **and** from any wor
 
 ## Navigation
 
-Five bottom destinations below `md`; the existing sidebar remains at `md` and above.
+Three mobile destinations appear below `md`. The desktop sidebar starts at `md`.
 
 | Tab | Covers |
 |---|---|
-| Home | `/` — today, recent results, training-block status |
-| Train | `/library`, `/training-block`, assignments |
-| PM5 | `/pm5` — connect, program, live, summary |
-| History | `/workout/:id`, `/history/:name`, `/compare/*`, `/analytics` |
-| More | `/preferences`, `/sync`, `/docs`, team and coaching workspace |
+| Home | `/` with the log, recent workouts and block status |
+| Train | Opens `/pm5`. Library and training block share its active state. |
+| More | Training library, manual entry, training block, analytics, sync, membership, coaching when authorized, documentation and feedback |
 
-Do not attempt to promote coach destinations into the bottom bar. Coaching enters through **More → Team**.
+The avatar opens account settings and sign-out, or sign-in and registration for visitors. Keep membership separate from coach workspace access.
 
 ## Route classification
 
@@ -117,7 +115,7 @@ Bottom navigation below `md`, safe-area insets, sidebar preserved at `md`+, acti
 
 Exit: every bottom tab routes correctly; no layout shift at the `md` boundary; existing tests pass.
 
-Implementation: a focused five-tab mobile navigation component maps route groups to Home, Train, PM5, History, and More; More opens the existing full menu. Safe-area padding protects content and controls, the feedback action is lifted above the bar, and the desktop sidebar remains unchanged at `md` and above.
+Home, Train and More stay visible during ordinary navigation. Editors open above the shell with a scrollable body and a safe-area-aware action row. Send feedback lives in More and the desktop sidebar.
 
 ### M2 — PM5 flow — implemented in current branch
 
