@@ -99,7 +99,7 @@ export function Concept2DevelopmentPublication({ workoutId, result }: Props) {
       await developmentConcept2('read_result', { result_id: resultId });
       setReadBack(true);
       setError('');
-      toast.success('Concept2 development result read back into LC.');
+      toast.success('Concept2 development result read back into your log.');
     } catch (cause) {
       setReadBack(false);
       setError(cause instanceof Error ? cause.message : 'Could not read back the result. Retry this check without publishing again.');
@@ -140,13 +140,13 @@ export function Concept2DevelopmentPublication({ workoutId, result }: Props) {
     timezone: result.timezone, confirmed, existingStatus: publication?.status });
   const canSend = !!preview && !loading && !pending && blockers.length === 0;
   return <Card>
-    <CardHeader title="Publish to Concept2 development" subtitle="Your saved LC result remains the training record. Publishing is a separate, explicit step." />
+    <CardHeader title="Publish to Concept2 development" subtitle="Your result is saved in your log. Publishing is a separate, explicit step." />
     <div className="space-y-4 text-sm text-content-secondary">
       {preview && <p>{preview.label} · {preview.distance.toLocaleString()} m work · {formatCompletedDuration(preview.seconds)} work{preview.restSeconds ? ` · ${formatCompletedDuration(preview.restSeconds)} rest` : ''}{preview.restDistance ? ` · ${preview.restDistance.toLocaleString()} m rest` : ''} · {result.timezone}</p>}
       {loading ? <p role="status">Checking development connection and publication status…</p> : <>
         {publication?.status === 'published' ? <div role="status" className="rounded-lg border border-border bg-surface-secondary p-3">
           <p className="font-medium text-content-primary">Published as Concept2 development result {publication.result_id}.</p>
-          <p>{readBack ? 'Read back into LC by this exact result ID.' : 'The result is published. Check its exact ID to refresh the LC copy.'}</p>
+          <p>{readBack ? 'Read back into your log using this result ID.' : 'The result is published. Check its exact ID to refresh your log.'}</p>
           {publication.result_id && <Button variant="secondary" size="lg" className="mt-3 min-h-11" loading={pending}
             onClick={() => { setPending(true); void checkResult(publication.result_id!).finally(() => setPending(false)); }}>Recheck result {publication.result_id}</Button>}
         </div> : publication?.status === 'outcome_unknown' ? <p role="status" className="rounded-lg border border-amber-600/50 p-3">Publication outcome needs operator review. Do not send this workout again.</p> : !preview ? <p role="status">{manualConcept2PublishBlocker(result)}</p> : <>

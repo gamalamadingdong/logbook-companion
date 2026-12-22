@@ -244,8 +244,8 @@ describe('RecentWorkouts responsive presentations', () => {
             month: 'short', day: 'numeric', year: 'numeric',
         });
 
-        expect(markup).toContain('md:hidden');
-        expect(markup).toContain('class="hidden md:block"');
+        expect(markup).toContain('workout-cards');
+        expect(markup).toContain('class="workout-table"');
         expect(markup).toContain(formattedDate);
         expect(markup.match(/>today</g)).toHaveLength(2);
         expect(markup).toContain('2000m');
@@ -281,8 +281,8 @@ describe('RecentWorkouts mobile row content', () => {
 
     /** Only the phone list, so desktop columns and totals do not skew counts. */
     const mobileSection = (markup: string) => {
-        const start = markup.indexOf('md:hidden');
-        const end = markup.indexOf('class="hidden md:block"');
+        const start = markup.indexOf('workout-cards');
+        const end = markup.indexOf('class="workout-table"');
         return markup.slice(start, end);
     };
 

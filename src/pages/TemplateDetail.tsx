@@ -258,147 +258,6 @@ export const TemplateDetail: React.FC = () => {
                 </div>
             </div>
 
-            {/* Stats Cards */}
-            <div className="mb-8 grid grid-cols-2 gap-3 md:gap-4 xl:grid-cols-3">
-                {/* Estimated Duration - Now More Prominent */}
-                {estimate && estimate.totalTime > 0 && (
-                    <Card className="bg-accent-primary-surface border-emerald-500/25">
-                        <div className="flex items-center gap-3 text-emerald-500 mb-2">
-                            <Clock size={20} />
-                            <span className="text-sm font-medium">Est. Duration</span>
-                        </div>
-                        <div className="text-2xl font-bold text-content-primary sm:text-3xl">{formatDuration(estimate.totalTime)}</div>
-                        {estimate.workDistance > 0 && (
-                            <div className="text-sm text-emerald-600 mt-1">{estimate.workDistance}m distance</div>
-                        )}
-                    </Card>
-                )}
-
-                <Card>
-                    <div className="flex items-center gap-3 text-content-muted mb-2">
-                        <Users size={20} />
-                        <span className="text-sm">Times Used</span>
-                    </div>
-                    <div className="text-2xl font-bold text-content-primary sm:text-3xl">{template.usage_count || 0}</div>
-                </Card>
-
-                <Card>
-                    <div className="flex items-center gap-3 text-content-muted mb-2">
-                        <TrendingUp size={20} />
-                        <span className="text-sm">Plan Slots</span>
-                    </div>
-                    <div className="text-2xl font-bold text-content-primary sm:text-3xl">
-                        {template.reference_stats.planWorkoutCount}
-                    </div>
-                </Card>
-
-                <Card>
-                    <div className="flex items-center gap-3 text-content-muted mb-2">
-                        <Calendar size={20} />
-                        <span className="text-sm">Last Used</span>
-                    </div>
-                    <div className="text-xl font-bold text-content-primary">
-                        {template.last_used_at
-                            ? new Date(template.last_used_at).toLocaleDateString()
-                            : 'Never'
-                        }
-                    </div>
-                </Card>
-
-                <Card>
-                    <div className="flex items-center gap-3 text-content-muted mb-2">
-                        <Library size={20} />
-                        <span className="text-sm">Team Assignments</span>
-                    </div>
-                    <div className="text-2xl font-bold text-content-primary sm:text-3xl">{template.reference_stats.groupAssignmentCount}</div>
-                </Card>
-
-                <Card>
-                    <div className="flex items-center gap-3 text-content-muted mb-2">
-                        <Calendar size={20} />
-                        <span className="text-sm">Daily Assignments</span>
-                    </div>
-                    <div className="text-2xl font-bold text-content-primary sm:text-3xl">{template.reference_stats.dailyAssignmentCount}</div>
-                </Card>
-            </div>
-
-            {/* Performance Trend */}
-            {history.length > 1 && (
-                <Card className="mb-8">
-                    <div className="flex items-center gap-2 mb-6">
-                        <TrendingUp size={20} className="text-emerald-400" />
-                        <h2 className="text-xl font-bold text-content-primary">Performance Trend</h2>
-                    </div>
-                    <div className="h-64 w-full">
-                        <ResponsiveContainer width="100%" height="100%">
-                            <LineChart data={history}>
-                                <CartesianGrid strokeDasharray="3 3" stroke={chartStroke} vertical={false} />
-                                <XAxis
-                                    dataKey="completed_at"
-                                    stroke={chartText}
-                                    tickFormatter={(val) => new Date(val).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
-                                    tick={{ fontSize: 12 }}
-                                />
-                                <YAxis
-                                    stroke={chartText}
-                                    domain={['auto', 'auto']}
-                                    tick={{ fontSize: 12 }}
-                                    unit="w"
-                                />
-                                <Tooltip
-                                    contentStyle={tooltipStyles}
-                                    formatter={(value: number | string | undefined) => [`${Math.round(Number(value ?? 0))}w`, 'Power']}
-                                    labelFormatter={(label) => new Date(label).toLocaleDateString()}
-                                />
-                                <Line
-                                    type="monotone"
-                                    dataKey="watts"
-                                    name="Power"
-                                    stroke="#10b981"
-                                    strokeWidth={3}
-                                    dot={{ fill: '#10b981', r: 4 }}
-                                    activeDot={{ r: 6 }}
-                                />
-                            </LineChart>
-                        </ResponsiveContainer>
-                    </div>
-                </Card>
-            )}
-
-            {/* Personal Best Card - Prominent Display */}
-            {personalBest && (
-                <Card onClick={() => navigate(`/workouts/${personalBest.id}`)} className="mb-8 cursor-pointer border-amber-500/25 bg-amber-500/10 transition-colors duration-150 hover:border-amber-500/50 group">
-                    <div className="flex items-start justify-between">
-                        <div className="flex items-center gap-3 mb-2">
-                            <div className="p-2 bg-amber-500/10 rounded-lg text-amber-400">
-                                <Trophy size={24} />
-                            </div>
-                            <div>
-                                <div className="text-amber-700 dark:text-amber-200 font-bold text-lg">Personal Best</div>
-                                <div className="text-amber-700/80 dark:text-amber-400 text-sm">
-                                    Achieved on {new Date(personalBest.completed_at).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })}
-                                </div>
-                            </div>
-                        </div>
-                        <ArrowRight className="text-amber-600 group-hover:text-amber-500 transition-colors" size={24} />
-                    </div>
-
-                    <div className="mt-4 flex items-baseline gap-1">
-                        <span className="text-4xl font-bold text-content-primary">{Math.round(personalBest.watts || 0)}</span>
-                        <span className="text-amber-700/80 dark:text-amber-400 font-medium">watts</span>
-                    </div>
-
-                    {/* Show split if available */}
-                    {personalBest.duration_seconds > 0 && personalBest.distance_meters > 0 && (
-                        <div className="mt-2 text-sm text-content-secondary">
-                            Split: <span className="text-content-primary font-mono">
-                                {formatDuration(500 * personalBest.duration_seconds / personalBest.distance_meters)}
-                            </span>
-                        </div>
-                    )}
-                </Card>
-            )}
-
             {/* Workout Details */}
             {template.workout_structure && (
                 <>
@@ -604,6 +463,147 @@ export const TemplateDetail: React.FC = () => {
                             </li>
                         ))}
                     </ul>
+                </Card>
+            )}
+
+            {/* Stats Cards */}
+            <div className="mb-8 grid grid-cols-2 gap-3 md:gap-4 xl:grid-cols-3">
+                {/* Estimated Duration - Now More Prominent */}
+                {estimate && estimate.totalTime > 0 && (
+                    <Card className="bg-accent-primary-surface border-emerald-500/25">
+                        <div className="flex items-center gap-3 text-emerald-500 mb-2">
+                            <Clock size={20} />
+                            <span className="text-sm font-medium">Est. Duration</span>
+                        </div>
+                        <div className="text-2xl font-bold text-content-primary sm:text-3xl">{formatDuration(estimate.totalTime)}</div>
+                        {estimate.workDistance > 0 && (
+                            <div className="text-sm text-emerald-600 mt-1">{estimate.workDistance}m distance</div>
+                        )}
+                    </Card>
+                )}
+
+                <Card>
+                    <div className="flex items-center gap-3 text-content-muted mb-2">
+                        <Users size={20} />
+                        <span className="text-sm">Times Used</span>
+                    </div>
+                    <div className="text-2xl font-bold text-content-primary sm:text-3xl">{template.usage_count || 0}</div>
+                </Card>
+
+                <Card>
+                    <div className="flex items-center gap-3 text-content-muted mb-2">
+                        <TrendingUp size={20} />
+                        <span className="text-sm">Plan Slots</span>
+                    </div>
+                    <div className="text-2xl font-bold text-content-primary sm:text-3xl">
+                        {template.reference_stats.planWorkoutCount}
+                    </div>
+                </Card>
+
+                <Card>
+                    <div className="flex items-center gap-3 text-content-muted mb-2">
+                        <Calendar size={20} />
+                        <span className="text-sm">Last Used</span>
+                    </div>
+                    <div className="text-xl font-bold text-content-primary">
+                        {template.last_used_at
+                            ? new Date(template.last_used_at).toLocaleDateString()
+                            : 'Never'
+                        }
+                    </div>
+                </Card>
+
+                <Card>
+                    <div className="flex items-center gap-3 text-content-muted mb-2">
+                        <Library size={20} />
+                        <span className="text-sm">Team Assignments</span>
+                    </div>
+                    <div className="text-2xl font-bold text-content-primary sm:text-3xl">{template.reference_stats.groupAssignmentCount}</div>
+                </Card>
+
+                <Card>
+                    <div className="flex items-center gap-3 text-content-muted mb-2">
+                        <Calendar size={20} />
+                        <span className="text-sm">Daily Assignments</span>
+                    </div>
+                    <div className="text-2xl font-bold text-content-primary sm:text-3xl">{template.reference_stats.dailyAssignmentCount}</div>
+                </Card>
+            </div>
+
+            {/* Performance Trend */}
+            {history.length > 1 && (
+                <Card className="mb-8">
+                    <div className="flex items-center gap-2 mb-6">
+                        <TrendingUp size={20} className="text-emerald-400" />
+                        <h2 className="text-xl font-bold text-content-primary">Performance Trend</h2>
+                    </div>
+                    <div className="h-64 w-full">
+                        <ResponsiveContainer width="100%" height="100%">
+                            <LineChart data={history}>
+                                <CartesianGrid strokeDasharray="3 3" stroke={chartStroke} vertical={false} />
+                                <XAxis
+                                    dataKey="completed_at"
+                                    stroke={chartText}
+                                    tickFormatter={(val) => new Date(val).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                                    tick={{ fontSize: 12 }}
+                                />
+                                <YAxis
+                                    stroke={chartText}
+                                    domain={['auto', 'auto']}
+                                    tick={{ fontSize: 12 }}
+                                    unit="w"
+                                />
+                                <Tooltip
+                                    contentStyle={tooltipStyles}
+                                    formatter={(value: number | string | undefined) => [`${Math.round(Number(value ?? 0))}w`, 'Power']}
+                                    labelFormatter={(label) => new Date(label).toLocaleDateString()}
+                                />
+                                <Line
+                                    type="monotone"
+                                    dataKey="watts"
+                                    name="Power"
+                                    stroke="#10b981"
+                                    strokeWidth={3}
+                                    dot={{ fill: '#10b981', r: 4 }}
+                                    activeDot={{ r: 6 }}
+                                />
+                            </LineChart>
+                        </ResponsiveContainer>
+                    </div>
+                </Card>
+            )}
+
+            {/* Personal Best Card - Prominent Display */}
+            {personalBest && (
+                <Card onClick={() => navigate(`/workouts/${personalBest.id}`)} className="mb-8 cursor-pointer border-amber-500/25 bg-amber-500/10 transition-colors duration-150 hover:border-amber-500/50 group">
+                    <div className="flex items-start justify-between">
+                        <div className="flex items-center gap-3 mb-2">
+                            <div className="p-2 bg-amber-500/10 rounded-lg text-amber-400">
+                                <Trophy size={24} />
+                            </div>
+                            <div>
+                                <div className="text-amber-700 dark:text-amber-200 font-bold text-lg">Personal Best</div>
+                                <div className="text-amber-700/80 dark:text-amber-400 text-sm">
+                                    Achieved on {new Date(personalBest.completed_at).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })}
+                                </div>
+                            </div>
+                        </div>
+                        <ArrowRight className="text-amber-600 group-hover:text-amber-500 transition-colors" size={24} />
+                    </div>
+
+                    <div className="mt-4 flex items-baseline gap-1">
+                        <span className="text-4xl font-bold text-content-primary">{Math.round(personalBest.watts || 0)}</span>
+                        <span className="text-amber-700/80 dark:text-amber-400 font-medium">watts</span>
+                    </div>
+
+                    {/* Show split if available */}
+                    {personalBest.duration_seconds > 0 && personalBest.distance_meters > 0 && (
+                        <div className="mt-2 text-sm text-content-secondary">
+                            Split: <span className="text-content-primary font-mono">
+                                {formatDuration(500 * personalBest.duration_seconds / personalBest.distance_meters)}
+                            </span>
+                        </div>
+                    )}
                 </Card>
             )}
 

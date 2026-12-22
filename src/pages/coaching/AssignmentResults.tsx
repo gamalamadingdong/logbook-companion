@@ -18,7 +18,7 @@
  */
 
 import { useState, useEffect, useCallback, useMemo, useRef, Fragment } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useParams, useNavigate } from 'react-router-dom';
 import {
   Loader2,
   ClipboardEdit,
@@ -65,8 +65,8 @@ import { format, parseISO } from 'date-fns';
 import { toast } from 'sonner';
 
 import { CoachingNav } from '../../components/coaching/CoachingNav';
-import { Breadcrumb } from '../../components/ui/Breadcrumb';
-import { EmptyState } from '../../components/ui';
+import { practiceNavigation } from '../../utils/practiceNavigation';
+import { Button, EmptyState } from '../../components/ui';
 import { ImportCsvModal } from '../../components/coaching/ImportCsvModal';
 import { useCoachingContext } from '../../hooks/useCoachingContext';
 import { useMeasurementUnits } from '../../hooks/useMeasurementUnits';
@@ -1166,7 +1166,7 @@ function RepHeatmap({
       {metric === 'wpkg' && (
         <p className="text-[10px] text-neutral-500">Rep cells show per-rep {isImperial ? 'W/lb' : 'W/kg'} derived from split and assignment/profile weight.</p>
       )}
-      <div className="overflow-x-auto" aria-label="Rep heatmap; scroll horizontally for all intervals">
+      <div className="overflow-x-auto" role="region" tabIndex={0} aria-label="Rep heatmap; scroll horizontally for all intervals">
         <table className="min-w-[42rem] w-full text-xs border-collapse">
           <thead>
             <tr>
@@ -1329,11 +1329,9 @@ function MetricHelp({ label, description }: { label: string; description: string
 function SummaryTable({
   rows,
   isInterval,
-  onEdit,
 }: {
   rows: EnrichedRow[];
   isInterval: boolean;
-  onEdit: () => void;
 }){
   const [sortField, setSortField] = useState<SortField>('split');
   const [sortDir, setSortDir] = useState<SortDir>('asc');
@@ -1480,7 +1478,7 @@ function SummaryTable({
 
   return (
     <div className="bg-neutral-800/50 rounded-xl overflow-hidden">
-      <div className="flex items-center justify-between px-4 py-3 border-b border-neutral-700/50">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-neutral-700/50">
         <h3 className="text-sm font-semibold text-neutral-300 flex items-center gap-2">
           <Users className="w-4 h-4 text-indigo-400" /> Results Summary
         </h3>
@@ -1492,13 +1490,7 @@ function SummaryTable({
             {isCollapsed ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
             {isCollapsed ? 'Expand' : 'Collapse'}
           </button>
-          <button
-            onClick={onEdit}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-indigo-600/20 text-indigo-300 hover:bg-indigo-600/30 transition-colors"
-          >
-            <ClipboardEdit className="w-3.5 h-3.5" />
-            Enter / Edit Results
-          </button>
+
         </div>
       </div>
       {isCollapsed ? null : (
@@ -1530,16 +1522,16 @@ function SummaryTable({
           <span className="text-[11px] text-neutral-500">{visibleRows.length} shown</span>
         </div>
       </div>
-      <div className="overflow-x-auto" aria-label="Assignment results; scroll horizontally for all result columns">
+          <p className="px-3 py-2 text-xs text-content-secondary lg:hidden">Scroll across for more results.</p>
+          <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Assignment results; scroll horizontally for all result columns">
         <table className="min-w-[44rem] w-full text-sm border-collapse">
           <thead>
             <tr className="border-b border-neutral-700/50">
               <th className="px-1.5 py-1.5 text-xs font-medium text-neutral-400 uppercase text-left">#</th>
               <th
-                className="px-1.5 py-1.5 text-xs font-medium text-neutral-400 uppercase text-left cursor-pointer hover:text-neutral-200"
-                onClick={() => toggleSort('name')}
+                className="sticky left-0 z-10 bg-surface-card px-1.5 py-1.5 text-xs font-medium text-content-secondary uppercase text-left"
               >
-                Athlete <SortIcon field="name" sortField={sortField} />
+                <button type="button" onClick={() => toggleSort('name')} className="inline-flex min-h-11 items-center gap-1">Athlete <SortIcon field="name" sortField={sortField} /></button>
               </th>
               <th className="px-1.5 py-1.5 text-xs font-medium text-neutral-400 uppercase text-center">Status</th>
               <SortTh label="Split /500m" field="split" sortField={sortField} onSort={toggleSort} />
@@ -1603,7 +1595,7 @@ function SummaryTable({
                   <td className="px-1.5 py-1.5 text-neutral-500 text-xs">
                     <span className="font-semibold text-neutral-500">{displayIndex}</span>
                   </td>
-                  <td className="px-1.5 py-1.5 text-neutral-200 whitespace-nowrap">
+                  <td className="sticky left-0 z-10 max-w-32 break-words bg-surface-card px-1.5 py-1.5 text-content-primary lg:max-w-56">
                     <div>{row.athlete_name}</div>
                     {(row.team_name || row.squad) && (
                       <div className="text-[10px] text-neutral-500">
@@ -1684,6 +1676,7 @@ function SummaryTable({
 export function AssignmentResults() {
   const { assignmentId } = useParams<{ assignmentId: string }>();
   const navigate = useNavigate();
+  const backToWorkouts = '/team-management/assignments' + practiceNavigation(useLocation().search).suffix;
   const { teamId, orgId, isLoadingTeam, teams: accessTeams } = useCoachingContext();
   const isImperial = useMeasurementUnits() === 'imperial';
 
@@ -1921,19 +1914,14 @@ export function AssignmentResults() {
     <>
       <CoachingNav />
       <div className="min-h-screen bg-neutral-900 text-neutral-100">
-        <div className="max-w-7xl mx-auto px-4 py-6 space-y-6">
+        <div className="max-w-7xl mx-auto px-4 py-2 space-y-4 sm:py-6 sm:space-y-6">
 
           {/* ── Header ── */}
           <div className="space-y-1">
-            <Breadcrumb items={[
-              { label: 'Team Management', to: '/team-management' },
-              { label: 'Team Workouts', to: '/team-management/assignments' },
-              { label: assignment.title || assignment.template_name || 'Results' },
-            ]} />
-
-            <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-              <div className="space-y-1">
-                <h1 className="text-2xl font-bold text-neutral-100">
+            <Link to={backToWorkouts} className="inline-flex min-h-11 items-center text-sm text-content-primary underline underline-offset-4">Back to workouts</Link>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0 space-y-1 [overflow-wrap:anywhere]">
+                <h1 className="text-2xl font-bold text-content-primary">
                   {assignment.title || assignment.template_name || 'Assignment Results'}
                 </h1>
                 <div className="flex flex-wrap gap-2 items-center text-sm text-neutral-400">
@@ -1957,16 +1945,48 @@ export function AssignmentResults() {
                 </div>
               </div>
 
-              {/* Completion badge */}
-              <div className="flex items-center gap-3">
-                <button
-                  onClick={handleCreateShareLink}
-                  disabled={isCreatingShare}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600/20 text-indigo-300 hover:bg-indigo-600/30 disabled:opacity-60 disabled:cursor-not-allowed text-xs font-medium"
-                >
-                  {isCreatingShare ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Link2 className="w-3.5 h-3.5" />}
-                  Copy Private Link
-                </button>
+              <div className="flex max-w-full flex-wrap items-center gap-3">
+                <Button variant="coaching" className="min-h-11" icon={<ClipboardEdit className="size-4" />}
+                  onClick={() => setShowEntryModal(true)}>
+                  {completedCount ? 'Enter / Edit Results' : 'Enter Results'}
+                </Button>
+                <div className="text-center">
+                  <div className="text-3xl font-bold text-neutral-100">{finishedCount}</div>
+                  <div className="text-xs text-neutral-500">of {squadFilter === 'all' ? totalCount : filteredTotal} finished</div>
+                  {dnfCount > 0 && (
+                    <div className="text-[10px] font-semibold text-red-400 mt-0.5">{dnfCount} DNF</div>
+                  )}
+                </div>
+                <div className="w-16 h-16">
+                  <svg viewBox="0 0 36 36" className="w-full h-full -rotate-90">
+                    <circle cx="18" cy="18" r="15.9" fill="none" stroke="#374151" strokeWidth="3" />
+                    <circle
+                      cx="18" cy="18" r="15.9" fill="none"
+                      stroke={finishedCount === totalCount ? '#10b981' : '#6366f1'}
+                      strokeWidth="3"
+                      strokeDasharray={`${totalCount > 0 ? (finishedCount / totalCount) * 100 : 0} 100`}
+                      strokeLinecap="round"
+                    />
+                    {dnfCount > 0 && (
+                      <circle
+                        cx="18" cy="18" r="15.9" fill="none"
+                        stroke="#ef4444"
+                        strokeWidth="3"
+                        strokeDasharray={`${totalCount > 0 ? (dnfCount / totalCount) * 100 : 0} 100`}
+                        strokeDashoffset={`${totalCount > 0 ? -(finishedCount / totalCount) * 100 : 0}`}
+                        strokeLinecap="round"
+                      />
+                    )}
+                  </svg>
+                </div>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-start gap-x-4 gap-y-1 [&_button]:min-h-11">
+              <details className="min-w-0">
+                <summary className="cursor-pointer py-3 text-sm font-medium text-content-secondary">
+                  {canImportRecipients ? 'Export or import results' : 'Export results'}
+                </summary>
+                <div className="flex flex-wrap gap-2">
                 <button
                   onClick={() => {
                     const title = assignment?.title || assignment?.template_name || 'Assignment Results';
@@ -2150,36 +2170,16 @@ export function AssignmentResults() {
                   <Upload className="w-3.5 h-3.5" />
                   Import CSV
                 </button>)}
-                <div className="text-center">
-                  <div className="text-3xl font-bold text-neutral-100">{finishedCount}</div>
-                  <div className="text-xs text-neutral-500">of {squadFilter === 'all' ? totalCount : filteredTotal} finished</div>
-                  {dnfCount > 0 && (
-                    <div className="text-[10px] font-semibold text-red-400 mt-0.5">{dnfCount} DNF</div>
-                  )}
                 </div>
-                <div className="w-16 h-16">
-                  <svg viewBox="0 0 36 36" className="w-full h-full -rotate-90">
-                    <circle cx="18" cy="18" r="15.9" fill="none" stroke="#374151" strokeWidth="3" />
-                    <circle
-                      cx="18" cy="18" r="15.9" fill="none"
-                      stroke={finishedCount === totalCount ? '#10b981' : '#6366f1'}
-                      strokeWidth="3"
-                      strokeDasharray={`${totalCount > 0 ? (finishedCount / totalCount) * 100 : 0} 100`}
-                      strokeLinecap="round"
-                    />
-                    {dnfCount > 0 && (
-                      <circle
-                        cx="18" cy="18" r="15.9" fill="none"
-                        stroke="#ef4444"
-                        strokeWidth="3"
-                        strokeDasharray={`${totalCount > 0 ? (dnfCount / totalCount) * 100 : 0} 100`}
-                        strokeDashoffset={`${totalCount > 0 ? -(finishedCount / totalCount) * 100 : 0}`}
-                        strokeLinecap="round"
-                      />
-                    )}
-                  </svg>
-                </div>
-              </div>
+              </details>
+                <button
+                  onClick={handleCreateShareLink}
+                  disabled={isCreatingShare}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600/20 text-indigo-300 hover:bg-indigo-600/30 disabled:opacity-60 disabled:cursor-not-allowed text-xs font-medium"
+                >
+                  {isCreatingShare ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Link2 className="w-3.5 h-3.5" />}
+                  Copy Private Link
+                </button>
             </div>
 
             {assignment.instructions && (
@@ -2353,7 +2353,7 @@ export function AssignmentResults() {
             <SummaryTable
               rows={rows}
               isInterval={isInterval}
-              onEdit={() => setShowEntryModal(true)}
+
             />
           )}
 
@@ -2381,15 +2381,7 @@ export function AssignmentResults() {
               icon={<ClipboardList className="w-8 h-8" />}
               title="No results yet"
               description="Results will appear as athletes complete this assignment."
-              action={
-                <button
-                  onClick={() => setShowEntryModal(true)}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-indigo-600/20 text-indigo-300 hover:bg-indigo-600/30 transition-colors text-sm font-medium"
-                >
-                  <ClipboardEdit className="w-4 h-4" />
-                  Enter Results
-                </button>
-              }
+
             />
           )}
         </div>

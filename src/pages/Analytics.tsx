@@ -82,7 +82,7 @@ const AnalyticsSkeleton: React.FC = () => (
     <div className="min-h-screen bg-neutral-950 px-4 py-6 text-white sm:p-6 md:p-12 font-sans pb-24" aria-busy="true" role="status">
         <span className="sr-only">Loading analytics…</span>
         <div className="max-w-6xl mx-auto space-y-8 animate-pulse">
-            <div className="flex gap-5 overflow-x-auto border-b border-neutral-800">
+            <div className="flex flex-wrap gap-x-4 gap-y-1 border-b border-neutral-800">
                 <div className="h-6 w-24 bg-neutral-800 rounded"></div>
                 <div className="h-6 w-40 bg-neutral-800 rounded"></div>
                 <div className="h-6 w-32 bg-neutral-800 rounded"></div>
@@ -476,9 +476,11 @@ const AnalyticsContent = ({ userId }: { userId: string }) => {
                         </div>
                     </div>
                     <h2 className="text-2xl font-bold">No workouts yet</h2>
-                    <p className="text-neutral-400">
-                        Sync your Concept2 logbook to start tracking analytics and personal records.
-                    </p>
+                    <p className="text-content-secondary">Add your first workout to start tracking trends and personal records.</p>
+                    <div className="flex flex-wrap justify-center gap-3">
+                        <Link className="action-primary inline-flex min-h-11 items-center rounded-lg px-4 font-medium" to="/completed-workout/new">Log a workout</Link>
+                        <Link className="inline-flex min-h-11 items-center rounded-lg border border-border px-4 text-content-primary" to="/sync">Connect Concept2</Link>
+                    </div>
                 </div>
             </div>
         );
@@ -491,26 +493,26 @@ const AnalyticsContent = ({ userId }: { userId: string }) => {
                 {/* Tabs */}
                 <div className="flex gap-5 overflow-x-auto border-b border-neutral-800">
                     <button
-                        onClick={() => setActiveTab('overview')}
-                        className={`pb-3 px-1 text-lg font-medium transition-colors ${activeTab === 'overview' ? 'text-emerald-500 border-b-2 border-emerald-500' : 'text-neutral-400 hover:text-neutral-200'}`}
+                        aria-pressed={activeTab === 'overview'} onClick={() => setActiveTab('overview')}
+                        className={`min-h-11 px-1 text-sm sm:text-base font-medium transition-colors ${activeTab === 'overview' ? 'text-emerald-500 border-b-2 border-emerald-500' : 'text-neutral-400 hover:text-neutral-200'}`}
                     >
                         Overview
                     </button>
                     <button
-                        onClick={() => setActiveTab('records')}
-                        className={`pb-3 px-1 text-lg font-medium transition-colors ${activeTab === 'records' ? 'text-emerald-500 border-b-2 border-emerald-500' : 'text-neutral-400 hover:text-neutral-200'}`}
+                        aria-pressed={activeTab === 'records'} onClick={() => setActiveTab('records')}
+                        className={`min-h-11 px-1 text-sm sm:text-base font-medium transition-colors ${activeTab === 'records' ? 'text-emerald-500 border-b-2 border-emerald-500' : 'text-neutral-400 hover:text-neutral-200'}`}
                     >
                         Records & Benchmarks
                     </button>
                     <button
-                        onClick={() => setActiveTab('steadystate')}
-                        className={`pb-3 px-1 text-lg font-medium transition-colors ${activeTab === 'steadystate' ? 'text-emerald-500 border-b-2 border-emerald-500' : 'text-neutral-400 hover:text-neutral-200'}`}
+                        aria-pressed={activeTab === 'steadystate'} onClick={() => setActiveTab('steadystate')}
+                        className={`min-h-11 px-1 text-sm sm:text-base font-medium transition-colors ${activeTab === 'steadystate' ? 'text-emerald-500 border-b-2 border-emerald-500' : 'text-neutral-400 hover:text-neutral-200'}`}
                     >
                         Steady State
                     </button>
                     <button
-                        onClick={() => setActiveTab('powerprofile')}
-                        className={`pb-3 px-1 text-lg font-medium transition-colors ${activeTab === 'powerprofile' ? 'text-emerald-500 border-b-2 border-emerald-500' : 'text-neutral-400 hover:text-neutral-200'}`}
+                        aria-pressed={activeTab === 'powerprofile'} onClick={() => setActiveTab('powerprofile')}
+                        className={`min-h-11 px-1 text-sm sm:text-base font-medium transition-colors ${activeTab === 'powerprofile' ? 'text-emerald-500 border-b-2 border-emerald-500' : 'text-neutral-400 hover:text-neutral-200'}`}
                     >
                         Power Profile
                     </button>

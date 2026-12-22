@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Breadcrumb } from '../components/ui';
 import {
@@ -173,7 +173,7 @@ export function PM5Connection() {
       <Breadcrumb items={[{ label: 'Log Dashboard', to: '/' }, { label: 'Train' }]} />
       <div>
         <h1 className="text-2xl font-semibold text-content-primary sm:text-3xl">Train with PM5</h1>
-        <p className="mt-1 text-sm text-content-secondary">Review the workout first, then connect, program, row, and save the measured result.</p>
+        <p className="mt-1 text-sm text-content-secondary">Connect to a monitor first, then review the workout before programming the PM5.</p>
       </div>
 
       <PM5FlowStepper state={flowState} />
@@ -183,7 +183,22 @@ export function PM5Connection() {
       {visibleError && <PM5ErrorNotice message={visibleError} />}
 
       {flowState === 'connect' && (
+        <>
+          {handedOverRwn && <div className="rounded-lg border border-border bg-surface-card p-4">
+            <h2 className="font-semibold text-content-primary">Workout to review</h2>
+            <p className="mt-1 break-words font-mono text-sm text-content-secondary">{rwn}</p>
+          </div>}
         <PM5ConnectState devices={devices} scanning={status === 'initializing' || status === 'scanning'} connecting={status === 'connecting'} onScan={() => void startScan()} onConnect={deviceId => void connectDevice(deviceId)} />
+          <div className="rounded-xl border border-border p-4 text-sm text-content-secondary">
+            <h2 className="font-semibold text-content-primary">Training without a monitor?</h2>
+            {visibleError && <p className="mt-2">If Bluetooth is unavailable, turn it on and allow access in a supported browser or the app. Try Find PM5 again or log your result manually.</p>}
+            <nav aria-label="Other ways to train" className="flex flex-wrap gap-x-5 text-content-primary underline underline-offset-4">
+              <Link className="inline-flex min-h-11 items-center" to="/library">Training library</Link>
+              <Link className="inline-flex min-h-11 items-center" to="/training-block">Training block</Link>
+              <Link className="inline-flex min-h-11 items-center" to="/completed-workout/new">Log a workout</Link>
+            </nav>
+          </div>
+        </>
       )}
       {flowState === 'workout' && (
         <PM5WorkoutState

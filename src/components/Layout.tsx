@@ -43,6 +43,21 @@ const mobileTitleOverrides: Record<string, string> = {
 export const Layout: React.FC<LayoutProps> = ({ children }) => {
     const { logout, profile, user, isAdmin, isCoach } = useAuth();
     const location = useLocation();
+    const sidebar = React.useRef<HTMLElement>(null);
+    useEffect(() => {
+        const nav = sidebar.current;
+        const current = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+        if (!nav || !current) return;
+        const reveal = () => {
+            const bounds = nav.getBoundingClientRect();
+            const link = current.getBoundingClientRect();
+            if (link.top < bounds.top) nav.scrollTop += link.top - bounds.top;
+            if (link.bottom > bounds.bottom) nav.scrollTop += link.bottom - bounds.bottom;
+        };
+        reveal();
+        window.addEventListener('resize', reveal);
+        return () => window.removeEventListener('resize', reveal);
+    }, [location.pathname, isCoach, isAdmin]);
     const { hasTeam, isLoadingTeam } = useCoachingContext();
     const loginUrl = '/login?returnTo=' + encodeURIComponent(location.pathname + location.search + location.hash);
     const appleKeyboard = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
@@ -109,17 +124,17 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
     const links = [
         { path: '/', label: 'Home', icon: Home },
         ...(Capacitor.isNativePlatform() ? [{ path: '/pm5', label: 'Connect PM5', icon: Bluetooth }] : []),
+        { path: '/library', label: 'Training library', icon: Library },
+        { path: '/training-block', label: 'Training block', icon: Blocks },
         { path: '/analytics', label: 'Analytics', icon: TrendingUp },
         { path: '/sync', label: 'Concept2 sync', icon: Database },
-        { path: '/library', label: 'Training library', icon: Library },
-        { path: '/preferences', label: 'Settings', icon: Settings },
         ...(user && !isLoadingTeam && (hasTeam || !isCoach) ? [
             hasTeam ? { path: '/team', label: 'My team', icon: Users }
                 : { path: '/join', label: 'Join a team', icon: Users },
         ] : []),
         ...(user ? [isCoach ? { path: '/team-management', label: 'Team management', icon: Users }
             : { path: '/team-management/request-access', label: 'Request coaching access', icon: Users }] : []),
-        { path: '/training-block', label: 'Training block', icon: Blocks },
+        { path: '/preferences', label: 'Settings', icon: Settings },
         { path: '/docs', label: 'Documentation', icon: BookOpen },
         ...(appDiagnosticsEnabled ? [{ path: '/diagnostics', label: 'Diagnostics', icon: Bug }] : []),
         ...(isAdmin ? [
@@ -149,14 +164,14 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
                 Skip to content
             </a>
             {/* Desktop Sidebar */}
-            <aside className="hidden md:flex w-64 bg-neutral-900 border-r border-neutral-800 flex-col h-screen fixed left-0 top-0 z-30">
-                <div className="border-b border-neutral-800 px-6 py-4">
+            <aside className="hidden md:flex w-64 bg-neutral-900 border-r border-neutral-800 flex-col h-dvh fixed left-0 top-0 z-30">
+                <div className="border-b border-neutral-800 px-5 py-2">
                     <Link to="/" className="inline-flex rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent-primary">
-                        <TrainingBrand variant="stacked" className="block w-36" />
+                        <TrainingBrand variant="stacked" className="block w-28" />
                     </Link>
                 </div>
 
-                <div className="px-6 pt-6 pb-2">
+                <div className="px-5 pt-3 pb-2">
                     {user ? (
                         <>
                             <div className="text-xs font-semibold text-neutral-500 uppercase tracking-wider mb-2">Athlete</div>
@@ -184,7 +199,7 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
                     )}
                 </div>
 
-                <nav className="flex-1 p-4 space-y-2 overflow-y-auto">
+                <nav ref={sidebar} aria-label="Main navigation" className="min-h-0 flex-1 px-3 py-2 space-y-0.5 overflow-y-auto">
                     <button
                         type="button"
                         onClick={openSearch}
@@ -202,8 +217,8 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
                                 key={link.path}
                                 to={link.path}
                                 aria-current={isActive ? 'page' : undefined}
-                                className={`flex items-center gap-3 px-4 py-3 rounded-lg transition-all ${isActive
-                                    ? 'bg-neutral-800 text-white font-medium shadow-sm'
+                                className={`flex items-center gap-3 px-3 py-2 touch-action rounded-lg transition-all ${isActive
+                                    ? 'bg-neutral-800 text-white font-semibold shadow-sm border-l-4 border-emerald-500'
                                     : 'text-neutral-400 hover:text-white hover:bg-neutral-800/50'
                                     }`}
                             >
@@ -221,7 +236,7 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
                         onClick={() => setFeedbackOpen(true)}>Send feedback</Button>
                 </nav>
 
-                <div className="p-4 border-t border-neutral-800 space-y-2">
+                <div className="px-3 py-2 border-t border-neutral-800">
                     {user && <NotificationBell variant="sidebar" />}
                     {user && !localStorage.getItem('concept2_token') && (
                         <button
@@ -229,7 +244,7 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
                             onClick={() => {
                                 void connectConcept2();
                             }}
-                            className="flex items-center gap-3 px-4 py-3 w-full text-left text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10 rounded-lg transition-all"
+                            className="flex items-center gap-3 px-3 py-2 w-full text-left touch-action text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10 rounded-lg transition-all"
                         >
                             <LinkIcon size={20} />
                             Connect Logbook
@@ -239,7 +254,7 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
                         <button
                             type="button"
                             onClick={() => logout()}
-                            className="flex items-center gap-3 px-4 py-3 w-full text-left text-neutral-400 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-all"
+                            className="flex items-center gap-3 px-3 py-2 w-full text-left touch-action text-neutral-400 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-all"
                         >
                             <LogOut size={20} />
                             Sign Out
@@ -247,14 +262,14 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
                     ) : (
                         <Link
                             to={loginUrl}
-                            className="flex items-center gap-3 px-4 py-3 w-full text-left text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10 rounded-lg transition-all"
+                            className="flex items-center gap-3 px-3 py-2 w-full text-left touch-action text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10 rounded-lg transition-all"
                         >
                             <LogOut size={20} className="rotate-180" /> {/* Flip icon for Login */}
                             Sign In
                         </Link>
                     )}
 
-                    <div className="pt-4 mt-2 border-t border-neutral-800 text-[10px] text-neutral-600 text-center">
+                    <div className="pt-2 mt-1 border-t border-neutral-800 text-[10px] text-neutral-600 text-center">
                         <p>© 2026 Sam Gammon</p>
                         <a href="/LICENSE" target="_blank" rel="noopener noreferrer" className="hover:text-emerald-500 transition-colors">
                             MIT Licensed

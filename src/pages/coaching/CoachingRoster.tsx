@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { practiceNavigation } from '../../utils/practiceNavigation';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useCoachingContext } from '../../hooks/useCoachingContext';
 import {
   getAthletes,
@@ -51,10 +52,13 @@ export function CoachingRoster() {
   const { userId, orgId, teamId, filterTeamId } = useCoachingContext();
   // Scope changes discard old rows, drafts, and in-flight response destinations.
   return <><CoachingNav />
-    <div className="px-4 sm:px-6 pt-3 max-w-[1400px] mx-auto">
+    <div className="px-4 sm:px-6 pt-2 max-w-[1400px] mx-auto">
       {orgId && filterTeamId === null
         ? <p className="text-sm text-content-muted">Club overview shows current rosters. Select a team to manage its seasons and roster history.</p>
-        : teamId && <TeamSeasonNotice key={`${userId}:${teamId}`} teamId={teamId} />}
+        : teamId && <details className="text-sm text-content-secondary">
+            <summary className="cursor-pointer py-3">Roster seasons and history</summary>
+            <TeamSeasonNotice key={`${userId}:${teamId}`} teamId={teamId} />
+          </details>}
     </div>
     <ScopedCoachingRoster key={`${userId}:${orgId}:${filterTeamId ?? 'all'}:${teamId}`} />
   </>;
@@ -69,6 +73,8 @@ function ScopedCoachingRoster() {
   const coachTeams = teams.filter(t => t.role === 'coach' && (t.org_id ?? null) === orgId);
   const canManageRoster = filterTeamId ? canCoachTeam(filterTeamId) : coachTeams.length > 0;
   const navigate = useNavigate();
+  const practice = practiceNavigation(useLocation().search);
+  const practiceDate = practice.date || format(new Date(), 'yyyy-MM-dd');
 
   const [athletes, setAthletes] = useState<CoachingAthlete[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -145,14 +151,14 @@ function ScopedCoachingRoster() {
   const refreshCompletions = useCallback(async (loadedAthletes: CoachingAthlete[]) => {
     if (!effectiveTeamId) return;
     try {
-      const todayStr = format(new Date(), 'yyyy-MM-dd');
+      const todayStr = practiceDate;
       const comps = await getAssignmentCompletions(effectiveTeamId, todayStr, loadedAthletes, orgId ?? undefined);
       setCompletions(comps);
       setHasAssignmentsToday(comps.length > 0);
     } catch {
       // non-critical
     }
-  }, [effectiveTeamId, orgId]);
+  }, [effectiveTeamId, orgId, practiceDate]);
 
   const refreshNoteCounts = useCallback(async () => {
     if (!canManageRoster) { setNoteCountsByAthlete({}); return; }
@@ -474,8 +480,8 @@ function ScopedCoachingRoster() {
   };
 
   const openAthleteDetail = useCallback((athleteId: string) => {
-    navigate(`/team-management/roster/${athleteId}`);
-  }, [navigate]);
+    navigate(`/team-management/roster/${athleteId}${practice.suffix}`);
+  }, [navigate, practice.suffix]);
 
   const handleEditableCellClick = useCallback((athleteId: string, field: string) => {
     if (!editMode) return;
@@ -524,8 +530,8 @@ function ScopedCoachingRoster() {
     <>
     <div className="px-4 sm:px-6 py-3 sm:py-6 max-w-[1400px] mx-auto space-y-4 sm:space-y-6">
       {/* Header */}
-      <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-4 sm:p-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-4 sm:p-6 [&_button]:min-h-11 [&_button]:min-w-11 [&_select]:min-h-11">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-xl sm:text-2xl font-bold text-white">
               {isOrgWide ? 'Program Roster' : 'Team Roster'}
@@ -606,7 +612,7 @@ function ScopedCoachingRoster() {
             )}
             {canManageRoster && (<button
               onClick={() => setIsAdding(true)}
-              className="flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-500 transition-colors text-sm"
+              className="touch-action flex items-center justify-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-500 transition-colors text-sm"
             >
               <Plus className="w-4 h-4" />
               <span className="hidden sm:inline">Add Athlete</span>
@@ -614,7 +620,7 @@ function ScopedCoachingRoster() {
             </button>)}
             {canManageRoster && (<button
               onClick={() => setShowBulkAdd(true)}
-              className="flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-2 border border-neutral-700 text-neutral-300 rounded-lg hover:bg-neutral-800 transition-colors text-sm"
+              className="touch-action flex items-center justify-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-2 border border-neutral-700 text-neutral-300 rounded-lg hover:bg-neutral-800 transition-colors text-sm"
             >
               <Plus className="w-4 h-4" />
               <span className="hidden sm:inline">Bulk Add</span>
@@ -651,7 +657,7 @@ function ScopedCoachingRoster() {
                 );
               }}
               disabled={filteredAthletes.length === 0}
-              className="flex items-center gap-1.5 px-2 sm:px-3 py-2 border border-neutral-700 text-neutral-300 rounded-lg hover:bg-neutral-800 transition-colors disabled:opacity-50 text-sm"
+              className="touch-action flex items-center justify-center gap-1.5 px-2 sm:px-3 py-2 border border-neutral-700 text-neutral-300 rounded-lg hover:bg-neutral-800 transition-colors disabled:opacity-50 text-sm"
               title="Export roster to CSV"
             >
               <Download className="w-4 h-4" />
@@ -680,7 +686,7 @@ function ScopedCoachingRoster() {
                 });
               }}
               disabled={filteredAthletes.length === 0}
-              className="flex items-center gap-1.5 px-2 sm:px-3 py-2 border border-neutral-700 text-neutral-300 rounded-lg hover:bg-neutral-800 transition-colors disabled:opacity-50 text-sm"
+              className="touch-action flex items-center justify-center gap-1.5 px-2 sm:px-3 py-2 border border-neutral-700 text-neutral-300 rounded-lg hover:bg-neutral-800 transition-colors disabled:opacity-50 text-sm"
               title="Export roster to PDF"
             >
               <FileText className="w-4 h-4" />
@@ -705,7 +711,7 @@ function ScopedCoachingRoster() {
                 });
               }}
               disabled={filteredAthletes.length === 0}
-              className="flex items-center gap-1.5 px-2 sm:px-3 py-2 border border-neutral-700 text-neutral-300 rounded-lg hover:bg-neutral-800 transition-colors disabled:opacity-50 text-sm"
+              className="touch-action flex items-center justify-center gap-1.5 px-2 sm:px-3 py-2 border border-neutral-700 text-neutral-300 rounded-lg hover:bg-neutral-800 transition-colors disabled:opacity-50 text-sm"
               title="Export roster to Excel"
             >
               <FileSpreadsheet className="w-4 h-4" />
@@ -734,14 +740,14 @@ function ScopedCoachingRoster() {
       {!isLoading && !error && filteredAthletes.length > 0 && (
         <>
         {/* ── Mobile Card Layout (< md) ─────────────────────────────── */}
-        <div className="md:hidden space-y-3">
+        <div className="xl:hidden space-y-3">
           {sortedAthletes.map((athlete, index) => {
             const isExpanded = expandedCards.has(athlete.id);
             const noteCount = noteCountsByAthlete[athlete.id] ?? 0;
             return (
             <div key={athlete.id} className="bg-neutral-900 border border-neutral-800 rounded-xl p-4 space-y-3">
               {/* Name row + actions */}
-              <div className="flex items-start justify-between">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between [overflow-wrap:anywhere]">
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="text-neutral-500 font-mono text-xs min-w-[1.5rem]">{index + 1}.</span>
@@ -851,7 +857,7 @@ function ScopedCoachingRoster() {
                   </div>
                 </div>
                 {/* Always-visible actions on mobile */}
-                <div className="flex items-center gap-1 ml-2">
+                <div className="flex flex-wrap items-center gap-1 [&_button]:min-h-11 [&_button]:min-w-11 [&_button]:justify-center">
                   {(() => {
                     const hasNotes = noteCount > 0;
                     return (
@@ -871,7 +877,7 @@ function ScopedCoachingRoster() {
                     );
                   })()}
                   <button
-                    onClick={() => navigate(`/team-management/roster/${athlete.id}`)}
+                    onClick={() => navigate(`/team-management/roster/${athlete.id}${practice.suffix}`)}
                     className="p-2 hover:bg-neutral-700 rounded-lg transition-colors"
                     aria-label="View detail"
                     title="View detail"
@@ -896,14 +902,15 @@ function ScopedCoachingRoster() {
                       <ArrowRightLeft className="w-4 h-4 text-neutral-400" />
                     </button>
                   )}
-                  {canCoachTeam(athlete.team_id ?? effectiveTeamId) && (<button
-                    onClick={() => setDeletingAthlete(athlete)}
-                    className="p-2 hover:bg-neutral-700 rounded-lg transition-colors"
-                    aria-label="Delete athlete"
-                    title="Delete athlete"
-                  >
-                    <Trash2 className="w-4 h-4 text-neutral-500" />
-                  </button>)}
+                  {canCoachTeam(athlete.team_id ?? effectiveTeamId) && (
+                    <details className="text-sm">
+                      <summary className="cursor-pointer px-2 py-3 text-content-secondary">Manage</summary>
+                      <button type="button" aria-label="Delete athlete" onClick={() => setDeletingAthlete(athlete)}
+                        className="flex min-h-11 items-center gap-2 px-2 text-red-400 hover:underline">
+                        <Trash2 className="size-4" aria-hidden="true" /> Delete athlete
+                      </button>
+                    </details>
+                  )}
                 </div>
               </div>
 
@@ -1064,8 +1071,8 @@ function ScopedCoachingRoster() {
         </div>
 
         {/* ── Desktop Table (>= md) ─────────────────────────────────── */}
-        <div className="hidden md:block bg-neutral-900 border border-neutral-800 rounded-xl overflow-hidden">
-          <div className="overflow-x-auto">
+        <div className="hidden xl:block bg-neutral-900 border border-neutral-800 rounded-xl overflow-hidden">
+          <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Roster, scroll for more columns">
             <table className="w-full text-left">
               <thead>
                 <tr className="border-b border-neutral-800 bg-neutral-900/80">
@@ -1314,7 +1321,7 @@ function ScopedCoachingRoster() {
                     <td className={`${cellBase} text-right`}>
                       <div className="flex items-center justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                         <button
-                          onClick={() => navigate(`/team-management/roster/${athlete.id}`)}
+                          onClick={() => navigate(`/team-management/roster/${athlete.id}${practice.suffix}`)}
                           className="p-1.5 hover:bg-neutral-700 rounded-lg transition-colors"
                           aria-label="View detail"
                           title="View detail"
@@ -1339,14 +1346,15 @@ function ScopedCoachingRoster() {
                             <ArrowRightLeft className="w-3.5 h-3.5 text-neutral-500 hover:text-amber-400" />
                           </button>
                         )}
-                        {canCoachTeam(athlete.team_id ?? effectiveTeamId) && (<button
-                          onClick={() => setDeletingAthlete(athlete)}
-                          className="p-1.5 hover:bg-neutral-700 rounded-lg transition-colors"
-                          aria-label="Delete athlete"
-                          title="Delete athlete"
-                        >
-                          <Trash2 className="w-3.5 h-3.5 text-neutral-500 hover:text-red-400" />
-                        </button>)}
+                  {canCoachTeam(athlete.team_id ?? effectiveTeamId) && (
+                    <details className="text-sm">
+                      <summary className="cursor-pointer px-2 py-3 text-content-secondary">Manage</summary>
+                      <button type="button" aria-label="Delete athlete" onClick={() => setDeletingAthlete(athlete)}
+                        className="flex min-h-11 items-center gap-2 px-2 text-red-400 hover:underline">
+                        <Trash2 className="size-4" aria-hidden="true" /> Delete athlete
+                      </button>
+                    </details>
+                  )}
                       </div>
                     </td>
                   </tr>
@@ -1395,6 +1403,7 @@ function ScopedCoachingRoster() {
       {quickScoreAthlete && teamId && (
         <QuickScoreModal
           athlete={quickScoreAthlete}
+          practiceDate={practiceDate}
           missingCompletions={getMissingCompletionsForAthlete(quickScoreAthlete.id)}
           teamId={quickScoreAthlete.team_id ?? effectiveTeamId}
           coachUserId={userId}

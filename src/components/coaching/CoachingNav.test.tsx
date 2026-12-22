@@ -23,10 +23,30 @@ beforeEach(() => {
   const teams = [team('a1'), team('a2'), team('b1', 'club-b')];
   mocks.context = { teamId: 'a1', orgId: 'club-a', filterTeamId: null, teams,
     teamsByOrg: [{ org_id: 'club-a', org_name: 'Club A', teams: teams.slice(0, 2) }, { org_id: 'club-b', org_name: 'Club B', teams: teams.slice(2) }],
-    isLoadingTeam: false, switchOrganization: vi.fn(), setFilterTeamId: vi.fn(),
+    isLoadingTeam: false, switchOrganization: vi.fn(), switchTeam: vi.fn(), setFilterTeamId: vi.fn(),
   } as unknown as CoachingContextType;
 });
 afterEach(async () => { await act(async () => root.unmount()); document.body.replaceChildren(); });
+it('opens the compact workspace and preserves only the practice context across destinations', async () => {
+  await render('/team-management/roster?date=2026-11-02&sessionId=crew&tab=lineups&mode=day&search=private');
+  const trigger = document.querySelector<HTMLButtonElement>('button[aria-controls="coaching-sections"]')!;
+  expect(trigger.getAttribute('aria-expanded')).toBe('false');
+  await act(async () => trigger.click());
+  expect(trigger.getAttribute('aria-expanded')).toBe('true');
+  const context = '?date=2026-11-02&sessionId=crew&tab=lineups&mode=day';
+  expect(link('Workouts').getAttribute('href')).toBe('/team-management/assignments' + context);
+  expect(link('Schedule').getAttribute('href')).toBe('/team-management/schedule' + context);
+  expect(links().find(a => a.textContent?.includes('Back to practice'))?.getAttribute('href')).toBe('/team-management/schedule' + context);
+});
+it('uses the existing team and club switch actions and drops invalid practice dates', async () => {
+  await render('/team-management/schedule?date=2026-02-31&sessionId=crew');
+  expect(link('Roster').getAttribute('href')).toBe('/team-management/roster');
+  const compact = document.querySelector<HTMLSelectElement>('#practice-team')!;
+  await act(async () => { compact.value = 'b1'; compact.dispatchEvent(new Event('change', { bubbles: true })); });
+  expect(mocks.context.switchTeam).toHaveBeenCalledWith('b1');
+  await act(async () => { compact.value = 'club:club-a'; compact.dispatchEvent(new Event('change', { bubbles: true })); });
+  expect(mocks.context.switchOrganization).toHaveBeenCalledWith('club-a');
+});
 it('presents five daily destinations as ordinary navigation links without roster reads', async () => {
   await render();
   const primary = document.querySelector('nav[aria-label="Coaching workspace"]')!;

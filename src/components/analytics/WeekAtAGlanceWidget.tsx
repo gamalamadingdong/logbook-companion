@@ -103,14 +103,14 @@ export const WeekAtAGlanceWidget: React.FC<WeekAtAGlanceWidgetProps> = ({ workou
     return (
         <div className="bg-neutral-900/50 border border-neutral-800 rounded-2xl p-6 relative overflow-hidden">
             {/* Header */}
-            <div className="flex justify-between items-start mb-6">
+            <div className="flex flex-wrap justify-between items-start mb-6">
                 <div>
                     <h3 className="text-lg font-bold text-white flex items-center gap-2">
                         <Calendar size={18} className="text-emerald-500" />
                         Week at a Glance
                     </h3>
                     <div className="flex items-center gap-2 mt-1">
-                        <button type="button" title="Previous week" onClick={handlePrevWeek} className="p-1 hover:bg-neutral-800 rounded transition-colors text-neutral-400 hover:text-white">
+                        <button type="button" aria-label="Previous week" title="Previous week" onClick={handlePrevWeek} className="grid size-11 place-items-center hover:bg-neutral-800 rounded transition-colors text-neutral-400 hover:text-white">
                             <ChevronLeft size={14} />
                         </button>
                         <p className="text-neutral-500 text-xs tabular-nums">
@@ -118,10 +118,10 @@ export const WeekAtAGlanceWidget: React.FC<WeekAtAGlanceWidgetProps> = ({ workou
                         </p>
                         <button
                             type="button"
-                            title="Next week"
+                            aria-label="Next week" title="Next week"
                             onClick={handleNextWeek}
                             disabled={isCurrentWeek}
-                            className={`p-1 rounded transition-colors ${isCurrentWeek ? 'text-neutral-700 cursor-not-allowed' : 'hover:bg-neutral-800 text-neutral-400 hover:text-white'}`}
+                            className={`grid size-11 place-items-center rounded transition-colors ${isCurrentWeek ? 'text-neutral-700 cursor-not-allowed' : 'hover:bg-neutral-800 text-neutral-400 hover:text-white'}`}
                         >
                             <ChevronRight size={14} />
                         </button>

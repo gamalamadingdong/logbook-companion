@@ -13,16 +13,16 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
 
 const variantClasses: Record<ButtonVariant, string> = {
   primary:
-    'bg-accent-primary hover:bg-accent-primary-hover active:bg-emerald-700 text-white shadow-sm',
+    'action-primary shadow-sm',
   brand: 'brand-action shadow-sm',
   secondary:
     'bg-surface-secondary hover:bg-surface-well active:bg-surface-secondary text-content-secondary border border-border',
   danger:
-    'bg-accent-danger hover:bg-accent-danger-hover active:bg-red-700 text-white shadow-sm',
+    'action-danger shadow-sm',
   ghost:
     'bg-transparent hover:bg-surface-card active:bg-surface-secondary text-content-secondary',
   coaching:
-    'bg-accent-coaching hover:bg-accent-coaching-hover active:bg-indigo-700 text-white shadow-sm',
+    'action-coaching shadow-sm',
 };
 
 const sizeClasses: Record<ButtonSize, string> = {
@@ -43,7 +43,7 @@ export const Button: React.FC<ButtonProps> = ({
 }) => (
   <button
     className={`
-      inline-flex items-center justify-center font-medium rounded-lg
+      touch-action inline-flex items-center justify-center font-medium rounded-lg
       transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-offset-2
       focus:ring-offset-surface-page focus:ring-focus
       disabled:opacity-50 disabled:cursor-not-allowed

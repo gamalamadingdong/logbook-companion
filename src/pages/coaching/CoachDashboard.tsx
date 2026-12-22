@@ -50,8 +50,6 @@ function TodayOverview({ scope, selectedTeamId, userId }: { scope: DashboardScop
   const teamName = (id?: string | null) => teams.find(team => team.team_id === id)?.team_name;
 
   return <div className="space-y-6">
-    {selectedTeamId && <DashboardSeason teamId={selectedTeamId} />}
-    <DashboardEvents scope={scope} />
     <div className="grid items-start gap-4 lg:grid-cols-2">
       <Card>
         <CardHeader title="Practices" subtitle="Today's practice records. Open one for attendance and lineups."
@@ -83,6 +81,8 @@ function TodayOverview({ scope, selectedTeamId, userId }: { scope: DashboardScop
         </SectionContent>
       </Card>
     </div>
+    <DashboardEvents scope={scope} />
+    {selectedTeamId && <DashboardSeason teamId={selectedTeamId} />}
     {!selectedTeamId && <ClubTeamOverview teams={teams} scope={scope} practices={practices.data} workouts={workouts.data} onOpenTeam={switchTeam} />}
     <Card>
       <SectionContent section={roster} name="roster">{athletes => <div className="flex flex-wrap items-center justify-between gap-3">
@@ -108,8 +108,8 @@ export function CoachDashboard() {
   if (!hasTeam) return <Navigate to="/team-management/setup" replace />;
   return <>
     <CoachingNav />
-    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
-      <header className="mb-6 flex flex-wrap items-end justify-between gap-2">
+    <div className="mx-auto max-w-6xl px-4 py-3 sm:px-6">
+      <header className="mb-3 flex flex-wrap items-end justify-between gap-2">
         <div><h1 className="text-2xl font-semibold text-content-primary">Today</h1></div>
         <p className="text-sm text-content-muted"><time dateTime={today}>{format(new Date(), 'EEEE, MMMM d')}</time></p>
       </header>

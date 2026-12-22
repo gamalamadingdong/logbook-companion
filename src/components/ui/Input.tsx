@@ -21,6 +21,8 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
           <input
             ref={ref}
             id={inputId}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error && inputId ? `${inputId}-error` : undefined}
             className={`
               min-h-11 w-full px-3 py-2 text-sm rounded-lg
               bg-surface-secondary border border-border text-content-primary
@@ -37,7 +39,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
           {trailingAction && <div className="absolute inset-y-0 right-0 flex items-center">{trailingAction}</div>}
         </div>
         {hint && !error && <p className="text-[11px] text-content-faint">{hint}</p>}
-        {error && <p className="text-[11px] text-red-400">{error}</p>}
+        {error && <p id={inputId ? `${inputId}-error` : undefined} className="text-xs text-red-400">{error}</p>}
       </div>
     );
   }
@@ -63,6 +65,8 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
         <select
           ref={ref}
           id={selectId}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error && selectId ? `${selectId}-error` : undefined}
           className={`
             w-full px-3 py-1.5 text-sm rounded-lg
             bg-surface-secondary border border-border text-content-primary
@@ -76,7 +80,7 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
         >
           {children}
         </select>
-        {error && <p className="text-[11px] text-red-400">{error}</p>}
+        {error && <p id={selectId ? `${selectId}-error` : undefined} className="text-xs text-red-400">{error}</p>}
       </div>
     );
   }

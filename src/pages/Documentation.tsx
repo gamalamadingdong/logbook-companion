@@ -44,18 +44,19 @@ export const Documentation: React.FC = () => {
     };
 
     return (
-        <div className="p-6 md:p-10 max-w-5xl mx-auto space-y-8">
-            <div className="flex items-center justify-between">
+        <div className="min-w-0 p-4 lg:p-8 max-w-5xl mx-auto space-y-6 [overflow-wrap:anywhere] [&_pre]:overflow-x-auto">
+            <div className="flex flex-col gap-4">
                 <div>
                     <h1 className="text-3xl font-bold text-white mb-2">Documentation</h1>
                     <p className="text-neutral-400">
                         Guides and standards for using ReadyAll Training
                     </p>
                 </div>
-                <div className="flex bg-neutral-900 p-1 rounded-lg border border-neutral-800">
+                <div role="group" aria-label="Documentation sections" className="grid grid-cols-2 xl:grid-cols-4 gap-1 bg-neutral-900 p-1 rounded-lg border border-neutral-800">
                     <button
-                        onClick={() => handleActiveTabChange('concepts')}
-                        className={`px-4 py-2 rounded-md text-sm font-medium transition-colors ${activeTab === 'concepts'
+                        aria-pressed={activeTab === 'concepts'}
+                            onClick={() => handleActiveTabChange('concepts')}
+                            className={`min-h-11 px-2 py-2 aria-pressed:underline aria-pressed:underline-offset-4 rounded-md text-sm font-medium transition-colors ${activeTab === 'concepts'
                             ? 'bg-neutral-800 text-white shadow-sm'
                             : 'text-neutral-400 hover:text-white'
                             }`}
@@ -63,8 +64,9 @@ export const Documentation: React.FC = () => {
                         Core Concepts
                     </button>
                     <button
-                        onClick={() => handleActiveTabChange('analytics')}
-                        className={`px-4 py-2 rounded-md text-sm font-medium transition-colors ${activeTab === 'analytics'
+                        aria-pressed={activeTab === 'analytics'}
+                            onClick={() => handleActiveTabChange('analytics')}
+                            className={`min-h-11 px-2 py-2 aria-pressed:underline aria-pressed:underline-offset-4 rounded-md text-sm font-medium transition-colors ${activeTab === 'analytics'
                             ? 'bg-blue-900/30 text-blue-400 border border-blue-900/50'
                             : 'text-neutral-400 hover:text-white'
                             }`}
@@ -72,8 +74,9 @@ export const Documentation: React.FC = () => {
                         Analytics & Zones
                     </button>
                     <button
-                        onClick={() => handleActiveTabChange('coaching')}
-                        className={`px-4 py-2 rounded-md text-sm font-medium transition-colors ${activeTab === 'coaching'
+                        aria-pressed={activeTab === 'coaching'}
+                            onClick={() => handleActiveTabChange('coaching')}
+                            className={`min-h-11 px-2 py-2 aria-pressed:underline aria-pressed:underline-offset-4 rounded-md text-sm font-medium transition-colors ${activeTab === 'coaching'
                             ? 'bg-amber-900/30 text-amber-400 border border-amber-900/50'
                             : 'text-neutral-400 hover:text-white'
                             }`}
@@ -81,8 +84,9 @@ export const Documentation: React.FC = () => {
                         Coaching & Teams
                     </button>
                     <button
-                        onClick={() => handleActiveTabChange('rwn')}
-                        className={`px-4 py-2 rounded-md text-sm font-medium transition-colors ${activeTab === 'rwn'
+                        aria-pressed={activeTab === 'rwn'}
+                            onClick={() => handleActiveTabChange('rwn')}
+                            className={`min-h-11 px-2 py-2 aria-pressed:underline aria-pressed:underline-offset-4 rounded-md text-sm font-medium transition-colors ${activeTab === 'rwn'
                             ? 'bg-emerald-900/30 text-emerald-400 border border-emerald-900/50'
                             : 'text-neutral-400 hover:text-white'
                             }`}
