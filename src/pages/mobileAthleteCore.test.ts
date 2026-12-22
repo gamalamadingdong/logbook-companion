@@ -11,10 +11,17 @@ describe('athlete-critical mobile layout contracts', () => {
     expect(dashboard).toContain('w-full items-center justify-center');
   });
 
-  it('keeps completed-workout save controls above the mobile bottom navigation', () => {
+  it('keeps workout actions above navigation, the safe area and a connected monitor', () => {
     const entry = source('./CompletedWorkoutEntry.tsx');
-    expect(entry).toContain('bottom-[calc(4rem+env(safe-area-inset-bottom))]');
-    expect(entry).toContain('md:bottom-0');
+    const pill = source('../components/PM5ConnectionPill.tsx');
+    const layout = source('../components/Layout.tsx');
+    const actions = entry.match(/className="[^"]*\bsticky bottom-\[[^"]+"/)?.[0];
+    const clearance = pill.match(/bottom-\[calc\(([\d.]+)rem\+env\(safe-area-inset-bottom\)\)\]/)?.[1];
+    expect(Number(clearance)).toBeGreaterThanOrEqual(4.25);
+    expect(actions).toContain(`bottom-[calc(${clearance}rem+env(safe-area-inset-bottom)+var(--monitor-offset,0px))]`);
+    expect(actions).toContain('md:bottom-0');
+    expect(pill).toContain('data-monitor-pill');
+    expect(layout).toMatch(/has-\[\[data-monitor-pill\]\]:\[--monitor-offset:[\d.]+rem\]/);
   });
 
   it('uses stacked detail actions and a non-scrolling mobile segment grid', () => {
