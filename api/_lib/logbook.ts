@@ -1,7 +1,6 @@
 // Server-side Logbook data access for the ChatGPT MCP connector.
 //
 // This module is intentionally self-contained and MUST NOT import from `src/`:
-import { TRAINING_ORIGINS } from './trainingOrigins.js';
 // the app's Supabase client reads `import.meta.env` and is browser-scoped.
 //
 // AUTH MODEL: each request carries a Supabase-issued OAuth access token (a JWT).
@@ -14,6 +13,7 @@ import { TRAINING_ORIGINS } from './trainingOrigins.js';
 
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { normalizeWorkoutDetail, analyzeHeartRate, type WorkoutDetailRow } from '../../shared/workoutDetail.js';
+import { TRAINING_ORIGINS } from './trainingOrigins.js';
 
 // Sources considered "real training" for analysis surfaces. Mirrors
 // workoutService.viewableSources in the app.
