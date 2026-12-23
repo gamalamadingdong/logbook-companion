@@ -108,7 +108,7 @@ Deno.serve(async (req: Request) => {
       return jsonResponse(400, { error: 'Invite code is required.' });
     }
 
-    const inviteUrl = body.inviteUrl?.trim() || `https://log.readyall.org/join?code=${encodeURIComponent(inviteCode)}`;
+    const inviteUrl = body.inviteUrl?.trim() || `https://training.readyall.org/join?code=${encodeURIComponent(inviteCode)}`;
 
     const senderName = escapeHtml(teamName);
     const safeInviteUrl = escapeHtml(inviteUrl);

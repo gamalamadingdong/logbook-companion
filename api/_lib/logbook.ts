@@ -13,6 +13,7 @@
 
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { normalizeWorkoutDetail, analyzeHeartRate, type WorkoutDetailRow } from '../../shared/workoutDetail.js';
+import { TRAINING_ORIGINS } from './trainingOrigins.js';
 
 // Sources considered "real training" for analysis surfaces. Mirrors
 // workoutService.viewableSources in the app.
@@ -159,7 +160,7 @@ function workoutIdentifier(value: string): { column: 'id' | 'external_id'; value
     let id = value.trim();
     if (id.startsWith('https://')) {
         const url = new URL(id);
-        if (url.origin !== 'https://logbook.readyall.org' || url.username || url.password) {
+        if (!TRAINING_ORIGINS.includes(url.origin) || url.username || url.password) {
             throw new Error('Use a ReadyAll Training workout URL, UUID or Concept2 result ID.');
         }
         const match = /^\/workout\/([^/]+)\/?$/.exec(url.pathname);
@@ -168,7 +169,7 @@ function workoutIdentifier(value: string): { column: 'id' | 'external_id'; value
     }
     if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return { column: 'id', value: id };
     if (/^\d{1,20}$/.test(id)) return { column: 'external_id', value: id };
-    throw new Error('Invalid workout identifier. Use its UUID, Concept2 result ID or LC workout URL.');
+    throw new Error('Invalid workout identifier. Use its UUID, Concept2 result ID or ReadyAll Training workout URL.');
 }
 
 async function loadWorkoutDocument(cfg: LogbookConfig, id: string) {

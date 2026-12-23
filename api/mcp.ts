@@ -14,6 +14,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { z } from 'zod';
+import { TRAINING_ORIGIN } from './_lib/trainingOrigins.js';
 import {
     readEnv,
     searchWorkouts,
@@ -97,9 +98,9 @@ function buildServer(cfg: LogbookConfig): McpServer {
             title: 'Get workout detail',
             description:
                 'Get full detail for one workout by its id (UUID) or Concept2 external_id, including ' +
-                'recorded splits, interval structure, template link and sample availability. Accepts LC workout URLs too. ' +
+                'recorded splits, interval structure, template link and sample availability. Accepts ReadyAll Training workout URLs too. ' +
                 'Use get_workout_samples for stroke samples; they are intentionally omitted here.',
-            inputSchema: { id: z.string().min(1).max(2048).describe('Workout UUID, Concept2 external_id or https://logbook.readyall.org/workout/ID') },
+            inputSchema: { id: z.string().min(1).max(2048).describe('Workout UUID, Concept2 external_id or ' + TRAINING_ORIGIN + '/workout/ID') },
             annotations: READ_ONLY,
         },
         async ({ id }) => {
@@ -117,7 +118,7 @@ function buildServer(cfg: LogbookConfig): McpServer {
                 'Time is seconds within each segment; clock resets start a new segment. Time windows apply to each segment. ' +
                 'No samples are invented when the source has none or its encoding is unsupported.',
             inputSchema: {
-                id: z.string().min(1).max(2048).describe('Workout UUID, Concept2 external_id or LC workout URL'),
+                id: z.string().min(1).max(2048).describe('Workout UUID, Concept2 external_id or ReadyAll Training workout URL'),
                 offset: z.number().int().min(0).max(10000000).optional(),
                 limit: z.number().int().min(1).max(500).optional(),
                 startSeconds: z.number().min(0).optional(),
@@ -140,7 +141,7 @@ function buildServer(cfg: LogbookConfig): McpServer {
                 'samples or across clock resets. This is a sampled estimate, not an exact physiological measurement. ' +
                 'Unavailable HR data is distinct from measured zero seconds above the threshold.',
             inputSchema: {
-                id: z.string().min(1).max(2048).describe('Workout UUID, Concept2 external_id or LC workout URL'),
+                id: z.string().min(1).max(2048).describe('Workout UUID, Concept2 external_id or ReadyAll Training workout URL'),
                 thresholdBpm: z.number().min(1).max(250).describe('Calculate time strictly above this heart rate in bpm'),
                 maxGapSeconds: z.number().min(1).max(60).optional().describe('Exclude adjacent samples farther apart than this; default 10 seconds'),
             },
@@ -260,7 +261,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     let authEnv: ReturnType<typeof readAuthEnv>;
     try {
         env = readEnv();
-        authEnv = readAuthEnv();
+        authEnv = readAuthEnv(req.headers.host);
     } catch (err) {
         sendJsonRpcError(res, 500, -32000, (err as Error).message);
         return;

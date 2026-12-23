@@ -145,7 +145,7 @@ export function buildFeedbackEmail(
           <dt>Type</dt><dd>${escapeHtml(input.feedbackType)}</dd>
         </dl>
         <p style="white-space: pre-wrap;">${escapeHtml(input.message)}</p>
-        <p><a href="https://log.readyall.org/feedback">Review feedback</a></p>
+        <p><a href="https://training.readyall.org/feedback">Review feedback</a></p>
       </div>
     `,
   };
