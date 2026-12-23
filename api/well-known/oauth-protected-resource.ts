@@ -9,11 +9,11 @@ import { readAuthEnv, protectedResourceMetadata } from '../_lib/mcpAuth.js';
 
 export const config = { runtime: 'nodejs' };
 
-export default function handler(_req: VercelRequest, res: VercelResponse): void {
+export default function handler(req: VercelRequest, res: VercelResponse): void {
     res.setHeader('content-type', 'application/json');
     res.setHeader('access-control-allow-origin', '*');
     try {
-        const env = readAuthEnv();
+        const env = readAuthEnv(req.headers.host);
         res.setHeader('cache-control', 'public, max-age=300');
         res.statusCode = 200;
         res.end(JSON.stringify(protectedResourceMetadata(env)));

@@ -102,7 +102,7 @@ Deno.serve(async (req: Request) => {
             <div style="margin: 0 0 8px; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #86efac;">RWN</div>
             <p style="margin: 0; white-space: pre-wrap; color: #d1fae5; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;">${safeRwn}</p>
           </div>
-          <p style="margin: 16px 0 0; font-size: 14px; color: #6b7280;">Review proposals at <a href="https://log.readyall.org/library/review" style="color: #2563eb;">ReadyAll Training workout review</a>.</p>
+          <p style="margin: 16px 0 0; font-size: 14px; color: #6b7280;">Review proposals at <a href="https://training.readyall.org/library/review" style="color: #2563eb;">ReadyAll Training workout review</a>.</p>
         </div>
       `,
     };

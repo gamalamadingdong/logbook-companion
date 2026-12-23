@@ -9,6 +9,7 @@
 // it: only the issuer / JWKS / resource URL differ per deployment.
 
 import { createRemoteJWKSet, jwtVerify, type JWTPayload } from 'jose';
+import { LEGACY_TRAINING_ORIGIN, TRAINING_ORIGINS } from './trainingOrigins.js';
 
 export interface McpAuthEnv {
     /** JWT `iss` claim, e.g. https://<ref>.supabase.co/auth/v1 */
@@ -21,12 +22,15 @@ export interface McpAuthEnv {
     siteUrl: string;
 }
 
-export function readAuthEnv(): McpAuthEnv {
+export function readAuthEnv(requestHost?: string): McpAuthEnv {
     const supabaseUrl = (process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL ?? '').replace(/\/$/, '');
     const issuer = process.env.MCP_OAUTH_ISSUER ?? (supabaseUrl ? `${supabaseUrl}/auth/v1` : '');
     const jwksUrl = process.env.MCP_OAUTH_JWKS_URL ?? (supabaseUrl ? `${supabaseUrl}/auth/v1/.well-known/jwks.json` : '');
-    const siteUrl = (process.env.MCP_SITE_URL ?? 'https://logbook.readyall.org').replace(/\/$/, '');
-    const resourceUrl = process.env.MCP_RESOURCE_URL ?? `${siteUrl}/api/mcp`;
+    // Only the two public training hosts can select their own OAuth resource.
+    // Preview and local requests use the deployment's configured fallback.
+    const requestOrigin = TRAINING_ORIGINS.find(origin => origin.slice('https://'.length) === requestHost?.toLowerCase());
+    const siteUrl = requestOrigin ?? (process.env.MCP_SITE_URL ?? LEGACY_TRAINING_ORIGIN).replace(/\/$/, '');
+    const resourceUrl = requestOrigin ? siteUrl + '/api/mcp' : process.env.MCP_RESOURCE_URL ?? `${siteUrl}/api/mcp`;
 
     const missing = [
         !issuer && 'MCP_OAUTH_ISSUER (or SUPABASE_URL)',

@@ -122,7 +122,7 @@ Deno.serve(async (req: Request) => {
             <tr><td style="padding: 8px 12px; color: #6b7280; font-size: 14px;">Email</td><td style="padding: 8px 12px;">${userEmail}</td></tr>
             <tr><td style="padding: 8px 12px; color: #6b7280; font-size: 14px; vertical-align: top;">Message</td><td style="padding: 8px 12px;">${safeMessage}</td></tr>
           </table>
-          <p style="margin: 20px 0 0; font-size: 14px; color: #6b7280;">Log in to <a href="https://log.readyall.org/team-management" style="color: #2563eb;">ReadyAll Training</a> to approve or reject this request.</p>
+          <p style="margin: 20px 0 0; font-size: 14px; color: #6b7280;">Log in to <a href="https://training.readyall.org/team-management" style="color: #2563eb;">ReadyAll Training</a> to approve or reject this request.</p>
         </div>
       `,
     };

@@ -10,8 +10,8 @@ const cfg = { supabaseUrl: 'https://example.supabase.co', anonKey: 'anon', acces
 const fixture = () => ({ id: '002d5264-8278-4679-93ce-5774c35867bd', external_id: '98848028', source: 'concept2', workout_type: 'rower', workout_name: 'FixedTimeSplits', canonical_name: '30:00', duration_seconds: 1800, distance_meters: 7972, manual_rwn: '30:00', template_id: 'template', updated_at: '2026-11-17T00:00:00Z', raw_data: { time_formatted: '30:00.0', workout: { splits: [{ distance: 1000, time: 2250, stroke_rate: 25 }] }, strokes: Array.from({ length: 505 }, (_, i) => ({ t: i * 25, d: i * 100, p: 1129, hr: 180 + i % 15, spm: 25 })) } });
 beforeEach(() => { vi.clearAllMocks(); db.error = null; db.row = fixture(); });
 describe('MCP workout detail access', () => {
-  it('accepts external IDs, UUIDs and LC workout URLs under each caller token', async () => {
-    await getWorkoutDetail(cfg, 'https://logbook.readyall.org/workout/98848028');
+  it.each(['https://training.readyall.org', 'https://logbook.readyall.org'])('accepts workout URLs from %s under the caller token', async (origin) => {
+    await getWorkoutDetail(cfg, origin + '/workout/98848028');
     expect(db.eq).toHaveBeenCalledWith('external_id', '98848028');
     await getWorkoutDetail({ ...cfg, accessToken: 'second-user' }, fixture().id);
     expect(db.eq).toHaveBeenCalledWith('id', fixture().id);

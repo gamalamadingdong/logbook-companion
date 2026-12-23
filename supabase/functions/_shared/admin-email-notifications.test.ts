@@ -229,7 +229,7 @@ Deno.test("buildFeedbackEmail renders escaped canonical data and admin route", (
   assert.equal(payload.html.split(ESCAPED_HTML_ATTACK).length - 1, 3);
   assert.equal(payload.html.includes(submittedAt), true);
   assert.equal(
-    payload.html.includes('href="https://log.readyall.org/feedback"'),
+    payload.html.includes('href="https://training.readyall.org/feedback"'),
     true,
   );
 });
