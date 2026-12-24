@@ -78,8 +78,11 @@ export function createConcept2WebhookHandler({ secret, handleResult, onError, on
       reader.releaseLock();
     }
 
-    if (!isRecord(body) || !isRecord(body.data)) return rejectPayload('invalid_envelope', body);
-    const event = body.data;
+    if (!isRecord(body)) return rejectPayload('invalid_envelope', body);
+    // Production sends flat events. Concept2 also documents a data wrapper.
+    const event = body.data === undefined && typeof body.type === 'string' ? body : body.data;
+    if (!isRecord(event)) return rejectPayload('invalid_envelope', body);
+
     if (event.type === 'result-deleted') {
       return concept2Id(event.result_id) ? new Response(null, { status: 204 }) : rejectPayload('invalid_deleted_identity', body);
     }
