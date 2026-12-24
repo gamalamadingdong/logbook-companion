@@ -30,6 +30,19 @@ Deno.test('passes only the result and account IDs through for adds and edits', a
   assert.deepEqual(calls, [{ resultId: 745, accountId: 23 }, { resultId: 745, accountId: 23 }]);
 });
 
+Deno.test('accepts the flat production payload for adds, edits and deletes', async () => {
+  const calls: unknown[] = [];
+  const handle = createConcept2WebhookHandler({
+    secret,
+    async handleResult(result) { calls.push(result); },
+  });
+
+  assert.equal((await handle(request(added.data))).status, 204);
+  assert.equal((await handle(request({ ...added.data, type: 'result-updated' }))).status, 204);
+  assert.equal((await handle(request({ type: 'result-deleted', result_id: 745 }))).status, 204);
+  assert.deepEqual(calls, [{ resultId: 745, accountId: 23 }, { resultId: 745, accountId: 23 }]);
+});
+
 Deno.test('acknowledges deletes without dispatch and rejects malformed events', async () => {
   const handle = createConcept2WebhookHandler({
     secret,
@@ -38,6 +51,9 @@ Deno.test('acknowledges deletes without dispatch and rejects malformed events', 
   assert.equal((await handle(request({ data: { type: 'result-deleted', result_id: 745 } }))).status, 204);
   assert.equal((await handle(request({ data: { type: 'result-deleted' } }))).status, 400);
   assert.equal((await handle(request({ data: { type: 'result-added', result: { id: 0, user_id: 23 } } }))).status, 400);
+  assert.equal((await handle(request({ type: 'result-added', result: { id: 745, user_id: '23' } }))).status, 400);
+  assert.equal((await handle(request({ ...added.data, data: null }))).status, 400);
+  assert.equal((await handle(request({}))).status, 400);
   assert.equal((await handle(request(added, secret, 'GET'))).status, 405);
   assert.equal((await handle(request('x'.repeat(33_000)))).status, 413);
 });
